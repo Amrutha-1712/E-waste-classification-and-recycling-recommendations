@@ -1,0 +1,8 @@
+{
+  "threshold": 0.7585030794143677,
+  "score_version": "confidence_margin_v1",
+  "selection": "Selected on validation data using top-class confidence and the gap to the runner-up class; it is not an out-of-distribution guarantee.",
+  "validation_accepted_accuracy": 1.0,
+  "validation_coverage": 0.9230769230769231,
+  "target_accuracy_met": true
+}

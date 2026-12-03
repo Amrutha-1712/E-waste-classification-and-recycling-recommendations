@@ -1,0 +1,13 @@
+{
+  "0": "Battery",
+  "1": "Keyboard",
+  "2": "Motherboard",
+  "3": "RAM",
+  "4": "WifiCard",
+  "5": "Speaker",
+  "6": "HardDiskDrive",
+  "7": "LCDScreen",
+  "8": "SSD",
+  "9": "CPUFan",
+  "10": "Processor"
+}
