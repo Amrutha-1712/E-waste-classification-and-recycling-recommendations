@@ -63,13 +63,20 @@ def _image_files(class_dir: Path) -> list[Path]:
 
 def inspect_dataset(dataset_root: Path = DATASET_ROOT) -> dict[str, Any]:
     raw_root = resolve_split_root(dataset_root, "Raw Data")
-    augmented_root = resolve_split_root(dataset_root, "Augmented Data")
+    augmented_outer = dataset_root / "Augmented Data"
+    augmented_root = (
+        resolve_split_root(dataset_root, "Augmented Data")
+        if augmented_outer.is_dir()
+        else None
+    )
     class_dirs = sorted(
         (path for path in raw_root.iterdir() if path.is_dir()), key=_class_sort_key
     )
-    augmented_class_names = {
-        path.name for path in augmented_root.iterdir() if path.is_dir()
-    }
+    augmented_class_names = (
+        {path.name for path in augmented_root.iterdir() if path.is_dir()}
+        if augmented_root is not None
+        else set()
+    )
     raw_class_names = {path.name for path in class_dirs}
     if not class_dirs:
         raise DatasetError(f"No component class folders were found in {raw_root}")
@@ -78,11 +85,14 @@ def inspect_dataset(dataset_root: Path = DATASET_ROOT) -> dict[str, Any]:
         "dataset_root": str(dataset_root),
         "classes": [],
         "split_totals": {"raw": 0, "augmented": 0},
+        "augmented_data_present": augmented_root is not None,
         "dimensions": {},
         "corrupt_images": [],
         "exact_duplicates": [],
-        "raw_classes_missing_from_augmented": sorted(
-            raw_class_names - augmented_class_names
+        "raw_classes_missing_from_augmented": (
+            sorted(raw_class_names - augmented_class_names)
+            if augmented_root is not None
+            else []
         ),
         "augmented_classes_missing_from_raw": sorted(
             augmented_class_names - raw_class_names
@@ -94,8 +104,12 @@ def inspect_dataset(dataset_root: Path = DATASET_ROOT) -> dict[str, Any]:
         display_name = class_name_from_folder(class_dir)
         class_report: dict[str, Any] = {"name": display_name}
         for split, root in (("raw", raw_root), ("augmented", augmented_root)):
-            split_class_dir = root / class_dir.name
-            files = _image_files(split_class_dir) if split_class_dir.is_dir() else []
+            split_class_dir = root / class_dir.name if root is not None else None
+            files = (
+                _image_files(split_class_dir)
+                if split_class_dir is not None and split_class_dir.is_dir()
+                else []
+            )
             class_report[split] = len(files)
             report["split_totals"][split] += len(files)
             for path in files:
@@ -137,11 +151,18 @@ def _sha256(path: Path) -> str:
 
 def build_split_manifest(
     dataset_root: Path = DATASET_ROOT,
-    validation_fraction: float = 0.2,
+    validation_fraction: float = 0.1,
+    test_fraction: float = 0.1,
     seed: int = 42,
 ) -> dict[str, Any]:
-    if not 0.0 < validation_fraction < 1.0:
-        raise ValueError("validation_fraction must be between 0 and 1.")
+    if (
+        not 0.0 < validation_fraction < 1.0
+        or not 0.0 < test_fraction < 1.0
+        or validation_fraction + test_fraction >= 1.0
+    ):
+        raise ValueError(
+            "validation_fraction and test_fraction must be positive and sum to less than 1."
+        )
 
     raw_root = resolve_split_root(dataset_root, "Raw Data")
     class_dirs = sorted(
@@ -153,14 +174,15 @@ def build_split_manifest(
     classes = [class_name_from_folder(folder) for folder in class_dirs]
     train: list[dict[str, Any]] = []
     validation: list[dict[str, Any]] = []
+    test: list[dict[str, Any]] = []
     rng = random.Random(seed)
     digest_labels: dict[str, str] = {}
 
     for label, class_dir in enumerate(class_dirs):
         files = _image_files(class_dir)
-        if len(files) < 2:
+        if len(files) < 3:
             raise DatasetError(
-                f"Class {class_name_from_folder(class_dir)} needs at least two raw images."
+                f"Class {class_name_from_folder(class_dir)} needs at least three raw images."
             )
 
         groups: dict[str, list[Path]] = defaultdict(list)
@@ -180,13 +202,29 @@ def build_split_manifest(
             groups[digest].append(path)
 
         rng.shuffle(groups_list := list(groups.values()))
-        validation_group_count = max(
-            1, min(len(groups_list) - 1, round(len(groups_list) * validation_fraction))
+        if len(groups_list) < 3:
+            raise DatasetError(
+                f"Class {class_name_from_folder(class_dir)} needs at least three "
+                "unique raw images after exact duplicates are grouped."
+            )
+        test_group_count = max(
+            1, min(len(groups_list) - 2, round(len(groups_list) * test_fraction))
         )
-        validation_groups = groups_list[:validation_group_count]
-        train_groups = groups_list[validation_group_count:]
+        validation_group_count = max(
+            1,
+            min(
+                len(groups_list) - test_group_count - 1,
+                round(len(groups_list) * validation_fraction),
+            ),
+        )
+        test_groups = groups_list[:test_group_count]
+        validation_groups = groups_list[
+            test_group_count : test_group_count + validation_group_count
+        ]
+        train_groups = groups_list[test_group_count + validation_group_count :]
         for target, selected_groups in (
             (validation, validation_groups),
+            (test, test_groups),
             (train, train_groups),
         ):
             for group in selected_groups:
@@ -201,15 +239,20 @@ def build_split_manifest(
 
     rng.shuffle(train)
     rng.shuffle(validation)
+    rng.shuffle(test)
     return {
         "seed": seed,
         "validation_fraction": validation_fraction,
+        "test_fraction": test_fraction,
+        "train_fraction": 1.0 - validation_fraction - test_fraction,
         "class_names": classes,
         "train": train,
         "validation": validation,
+        "test": test,
         "counts": {
             "train": Counter(item["class_name"] for item in train),
             "validation": Counter(item["class_name"] for item in validation),
+            "test": Counter(item["class_name"] for item in test),
         },
         "independent_test_root": str(INDEPENDENT_TEST_ROOT),
         "independent_test_status": "pending_not_present",

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="CircuitCycle identifies laptop components and provides responsible e-waste recycling recommendations.">
+    <meta name="description" content="CircuitCycle identifies laptop components from uploaded or camera-captured images.">
     <meta name="theme-color" content="#0a100d">
     <title>CircuitCycle | Laptop E-Waste Intelligence</title>
 
@@ -343,13 +343,13 @@
             <div class="hero-copy">
                 <div class="status-label">LAPTOP E-WASTE INTELLIGENCE</div>
                 <h1>Scan The Part.<br>Discover Its<br><span>Next Life.</span></h1>
-                <p class="hero-text">CircuitCycle identifies laptop components from images and recommends safer, smarter, and more responsible recycling methods for electronic waste.</p>
+                <p class="hero-text">CircuitCycle identifies laptop components from uploaded or camera-captured images using a trained visual classification model.</p>
                 <div class="hero-actions">
                     <a href="classify.html" class="button button-primary">Start Classification →</a>
                     <a href="#workflow" class="button button-secondary">Explore System</a>
                 </div>
                 <div class="hero-data">
-                    <div class="data-item"><strong>26</strong><span>Supported Components</span></div>
+                    <div class="data-item"><strong>11</strong><span>Supported Components</span></div>
                     <div class="data-item"><strong>2</strong><span>Image Input Methods</span></div>
                     <div class="data-item"><strong>01</strong><span>Responsible Goal</span></div>
                 </div>
@@ -364,7 +364,7 @@
                 </div>
                 <div class="scan-card scan-card-one"><strong>Live Analysis</strong>Scanning image data</div>
                 <div class="scan-card scan-card-two"><strong>Input Available</strong>Camera + upload</div>
-                <div class="scan-card scan-card-three"><strong>Eco Match</strong>Recycling route</div>
+                <div class="scan-card scan-card-three"><strong>Result</strong>Component name</div>
             </div>
         </section>
 
@@ -372,13 +372,13 @@
             <div class="container">
                 <div class="section-label">SYSTEM WORKFLOW</div>
                 <h2 class="section-title">One Image.<br>Three Smart Steps.</h2>
-                <p class="section-description">CircuitCycle turns a laptop component image into a useful recycling recommendation through a simple classification process.</p>
+                <p class="section-description">CircuitCycle turns a laptop component image into a clear component identification through a simple classification process.</p>
                 <div class="workflow">
                     <div class="workflow-step"><div class="workflow-icon">⌾</div><h3>Capture</h3><p>Take a picture with your camera or choose an image from your device.</p></div>
                     <div class="workflow-line" aria-hidden="true"></div>
                     <div class="workflow-step"><div class="workflow-icon">⌁</div><h3>Identify</h3><p>The classification model detects the laptop component shown in the image.</p></div>
                     <div class="workflow-line" aria-hidden="true"></div>
-                    <div class="workflow-step"><div class="workflow-icon">♻</div><h3>Recommend</h3><p>Get suitable recycling and disposal guidance for the identified part.</p></div>
+                    <div class="workflow-step"><div class="workflow-icon">⌁</div><h3>Result</h3><p>View the identified laptop component and prediction confidence.</p></div>
                 </div>
             </div>
         </section>
@@ -386,22 +386,19 @@
         <section class="container" id="components">
             <div class="section-label">CLASSIFICATION LIBRARY</div>
             <h2 class="section-title">Inside Every Laptop<br>Is A Recovery Opportunity.</h2>
-            <p class="section-description">The classification model is trained on 26 laptop component types. View the complete supported list before submitting an image.</p>
+            <p class="section-description">These are the 11 component types included in the classification dataset. For the most reliable result, upload or capture a clear image of one of the components listed below.</p>
             <div class="component-grid">
-                <article class="component-card"><div class="component-symbol">▰</div><h3>Battery</h3><p>Power unit requiring careful and specialized handling.</p></article>
-                <article class="component-card"><div class="component-symbol">⌘</div><h3>USB Port</h3><p>Small connectivity component attached to a circuit board.</p></article>
-                <article class="component-card"><div class="component-symbol">⌁</div><h3>WiFi Card</h3><p>Wireless communication module used for network access.</p></article>
-                <article class="component-card"><div class="component-symbol">◉</div><h3>Speaker</h3><p>Audio module made from electronic, plastic, and metal parts.</p></article>
-                <article class="component-card"><div class="component-symbol">⊕</div><h3>CMOS Battery</h3><p>Small battery that stores firmware and system settings.</p></article>
-                <article class="component-card"><div class="component-symbol">◈</div><h3>Hard Disk Drive</h3><p>Magnetic storage device with metal and electronic parts.</p></article>
-                <article class="component-card"><div class="component-symbol">◌</div><h3>WebCam</h3><p>Compact camera module used for video communication.</p></article>
-                <article class="component-card"><div class="component-symbol">▱</div><h3>LCD Screen</h3><p>Display panel requiring careful collection and handling.</p></article>
-                <article class="component-card"><div class="component-symbol">□</div><h3>Bezel</h3><p>Protective frame surrounding the laptop display panel.</p></article>
-                <article class="component-card"><div class="component-symbol">▤</div><h3>Heat Sink</h3><p>Metal cooling component that transfers heat away.</p></article>
-                <article class="component-card"><div class="component-symbol">▥</div><h3>SSD</h3><p>Flash storage device containing electronic circuitry.</p></article>
-                <a class="component-card" href="/components" aria-label="View all 26 supported laptop components">
-                    <div class="component-symbol">＋</div><h3>More Components</h3><p>View all 26 component types supported by the classification dataset.</p>
-                </a>
+                <article class="component-card"><div class="component-symbol">▰</div><h3>Battery</h3><p>Rechargeable laptop power unit.</p></article>
+                <article class="component-card"><div class="component-symbol">⌨</div><h3>Keyboard</h3><p>Input device with integrated keys and circuitry.</p></article>
+                <article class="component-card"><div class="component-symbol">▦</div><h3>Motherboard</h3><p>Main circuit board connecting laptop components.</p></article>
+                <article class="component-card"><div class="component-symbol">▤</div><h3>RAM</h3><p>Memory module used for temporary data storage.</p></article>
+                <article class="component-card"><div class="component-symbol">⌁</div><h3>Wi-Fi Card</h3><p>Wireless communication module.</p></article>
+                <article class="component-card"><div class="component-symbol">◉</div><h3>Speaker</h3><p>Audio output component.</p></article>
+                <article class="component-card"><div class="component-symbol">◈</div><h3>Hard Disk Drive</h3><p>Magnetic data storage device.</p></article>
+                <article class="component-card"><div class="component-symbol">▱</div><h3>LCD Screen</h3><p>Laptop display panel.</p></article>
+                <article class="component-card"><div class="component-symbol">▥</div><h3>Solid-State Drive</h3><p>Flash-based data storage device.</p></article>
+                <article class="component-card"><div class="component-symbol">✣</div><h3>CPU Fan</h3><p>Cooling fan for the processor.</p></article>
+                <article class="component-card"><div class="component-symbol">▣</div><h3>Processor</h3><p>Central processing unit of the laptop.</p></article>
             </div>
         </section>
 
@@ -411,8 +408,8 @@
                 <div class="classifier-box">
                     <div>
                         <h3>Your Camera.<br>Our Classifier.<br>A Cleaner Future.</h3>
-                        <p>Capture a laptop component using your device camera or upload an existing image. CircuitCycle will analyze the image and display the predicted component along with a suitable recycling path.</p>
-                        <div class="input-options"><span class="input-option">⌾ Camera Capture</span><span class="input-option">▧ Image Upload</span><span class="input-option">♻ Recycling Guidance</span></div>
+                        <p>Capture a laptop component using your device camera or upload an existing image. CircuitCycle will analyze the image and display the predicted component.</p>
+                        <div class="input-options"><span class="input-option">⌾ Camera Capture</span><span class="input-option">▧ Image Upload</span><span class="input-option">⌁ Component Result</span></div>
                     </div>
                     <div class="radar-area"><div class="radar"><div class="radar-sweep"></div><div class="radar-center">⌁</div><span class="radar-label radar-label-one">ANALYZING</span><span class="radar-label radar-label-two">ECO GUIDANCE</span></div></div>
                 </div>
@@ -426,7 +423,7 @@
         </section>
     </main>
 
-    <footer><div class="container footer-content"><span>© 2026 CircuitCycle</span><span>Laptop Component Classification and Recycling Recommendations</span></div></footer>
+    <footer><div class="container footer-content"><span>© 2026 CircuitCycle</span><span>Laptop Component Classification</span></div></footer>
 
     <script>
         const profileToggle = document.getElementById("profileToggle");

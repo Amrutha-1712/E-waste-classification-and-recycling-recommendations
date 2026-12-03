@@ -32,7 +32,6 @@ def _sha256(path: Path) -> str:
 
 def evaluate(test_root: Path, output_dir: Path = ARTIFACTS_DIR / "independent_test") -> dict[str, Any]:
     from sklearn.metrics import classification_report, confusion_matrix
-    import tensorflow as tf
 
     if not test_root.is_dir():
         raise FileNotFoundError(
@@ -53,13 +52,13 @@ def evaluate(test_root: Path, output_dir: Path = ARTIFACTS_DIR / "independent_te
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     training_digests = {
         _sha256(PROJECT_ROOT / record["path"])
-        for split in ("train", "validation")
+        for split in ("train", "validation", "test")
         for record in manifest[split]
     }
 
     y_true: list[int] = []
     y_pred: list[int] = []
-    confidences: list[float] = []
+    decision_scores: list[float] = []
     class_counts: Counter[str] = Counter()
     overlaps: list[str] = []
     duplicate_test_images: list[tuple[str, str]] = []
@@ -90,25 +89,21 @@ def evaluate(test_root: Path, output_dir: Path = ARTIFACTS_DIR / "independent_te
                 with Image.open(path) as image:
                     image.verify()
                 with Image.open(path) as image:
-                    input_image = tf.image.resize_with_pad(
-                        np.asarray(image.convert("RGB"), dtype=np.float32), 224, 224
-                    ).numpy()
+                    prediction = classifier.predict(image)
             except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as error:
                 errors.append(f"Invalid image {path}: {type(error).__name__}")
                 continue
-            scores = np.asarray(
-                classifier.model.predict(input_image[None, ...], verbose=0)
-            )[0]
             y_true.append(class_to_index[component])
-            y_pred.append(int(np.argmax(scores)))
-            confidences.append(float(np.max(scores)))
+            y_pred.append(class_to_index[prediction["predicted_component"]])
+            decision_scores.append(prediction["decision_score"])
             class_counts[component] += 1
 
     if errors:
         raise ValueError("Independent dataset validation failed:\n" + "\n".join(errors))
     if overlaps:
         raise ValueError(
-            "Independent test images overlap training/validation data by exact content:\n"
+            "Independent test images overlap the training, validation, or held-out test "
+            "data by exact content:\n"
             + "\n".join(overlaps[:20])
         )
     if duplicate_test_images:
@@ -130,7 +125,7 @@ def evaluate(test_root: Path, output_dir: Path = ARTIFACTS_DIR / "independent_te
     )
     matrix = confusion_matrix(y_true, y_pred, labels=labels)
     rejected = sum(
-        confidence < classifier.rejection_threshold for confidence in confidences
+        score < classifier.rejection_threshold for score in decision_scores
     )
     result = {
         "status": "evaluated_independent_test",

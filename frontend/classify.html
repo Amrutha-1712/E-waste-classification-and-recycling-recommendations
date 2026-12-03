@@ -144,6 +144,7 @@
             transition: transform .3s, border-color .3s, box-shadow .3s;
         }
         .choice-card:hover { transform: translateY(-4px); border-color: rgba(168,255,120,.48); box-shadow: 0 24px 60px rgba(0,0,0,.34); }
+        .choice-card.drag-active { border-color: var(--green); box-shadow: 0 0 0 3px rgba(168,255,120,.12), 0 24px 60px rgba(0,0,0,.34); }
         .choice-icon {
             width: 48px;
             height: 48px;
@@ -216,19 +217,6 @@
         .result-details { margin-top: 12px; }
         .result-details p + p { margin-top: 5px; }
         .result-details h3 { margin: 15px 0 5px; color: var(--green); font-size: 15px; }
-        .feedback-card { margin-top: 20px; }
-        .feedback-form { display: grid; gap: 12px; }
-        .feedback-form label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
-        .feedback-form select, .feedback-form textarea {
-            width: 100%;
-            padding: 10px 12px;
-            color: var(--white);
-            border: 1px solid var(--line);
-            border-radius: 8px;
-            background: #101a12;
-        }
-        .feedback-form textarea { min-height: 90px; resize: vertical; }
-        .feedback-status { margin-top: 10px; color: var(--muted); font-size: 13px; }
         .sr-only {
             position: absolute;
             width: 1px;
@@ -323,40 +311,6 @@
             <div class="result-details" id="resultDetails" hidden></div>
         </div>
 
-        <section class="preview-card feedback-card" id="feedbackCard" aria-label="Classification feedback" hidden>
-            <h2 class="preview-heading">Help us improve</h2>
-            <form class="feedback-form" id="feedbackForm">
-                <label>Was the component classification correct?
-                    <select name="classification_correct" required>
-                        <option value="">Choose an answer</option>
-                        <option value="true">Yes</option>
-                        <option value="false">No</option>
-                    </select>
-                </label>
-                <label>Was the recycling recommendation useful?
-                    <select name="recommendation_useful" required>
-                        <option value="">Choose an answer</option>
-                        <option value="true">Yes</option>
-                        <option value="false">No</option>
-                    </select>
-                </label>
-                <label>Overall experience (1 to 5)
-                    <select name="overall_rating" required>
-                        <option value="">Choose a rating</option>
-                        <option value="1">1 - Poor</option>
-                        <option value="2">2 - Fair</option>
-                        <option value="3">3 - Good</option>
-                        <option value="4">4 - Very good</option>
-                        <option value="5">5 - Excellent</option>
-                    </select>
-                </label>
-                <label>Comments (optional)
-                    <textarea name="comments" maxlength="1000" placeholder="Share anything that would help us improve"></textarea>
-                </label>
-                <button class="button button-primary" type="submit">Send feedback</button>
-            </form>
-            <p class="feedback-status" id="feedbackStatus" role="status" aria-live="polite"></p>
-        </section>
     </main>
 
     <script>
@@ -370,13 +324,11 @@
             const result = document.getElementById("result");
             const componentInfo = document.getElementById("componentInfo");
             const resultDetails = document.getElementById("resultDetails");
-            const feedbackCard = document.getElementById("feedbackCard");
             const cameraStatus = document.getElementById("cameraStatus");
             const openCameraButton = document.getElementById("openCamera");
             let activeStream = null;
             let currentImageUrl = null;
             let currentImageFile = null;
-            let currentPrediction = null;
 
             function setCameraStatus(message, isError) {
                 cameraStatus.textContent = message;
@@ -393,12 +345,10 @@
                 if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
                 currentImageUrl = URL.createObjectURL(file);
                 currentImageFile = file;
-                currentPrediction = null;
                 imagePreview.src = currentImageUrl;
                 imageName.textContent = file.name || "Captured image";
                 previewCard.hidden = false;
                 result.hidden = true;
-                feedbackCard.hidden = true;
                 previewCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
             }
 
@@ -409,7 +359,6 @@
                 componentInfo.hidden = true;
                 resultDetails.replaceChildren();
                 resultDetails.hidden = true;
-                feedbackCard.hidden = true;
                 result.classList.toggle("error", Boolean(isError));
                 result.hidden = false;
             }
@@ -425,6 +374,23 @@
 
             document.getElementById("selectImage").addEventListener("click", function () {
                 imageFile.click();
+            });
+            const uploadCard = document.getElementById("selectImage").closest(".choice-card");
+            ["dragenter", "dragover"].forEach(function (eventName) {
+                uploadCard.addEventListener(eventName, function (event) {
+                    event.preventDefault();
+                    uploadCard.classList.add("drag-active");
+                });
+            });
+            ["dragleave", "drop"].forEach(function (eventName) {
+                uploadCard.addEventListener(eventName, function (event) {
+                    event.preventDefault();
+                    uploadCard.classList.remove("drag-active");
+                });
+            });
+            uploadCard.addEventListener("drop", function (event) {
+                const file = event.dataTransfer && event.dataTransfer.files[0];
+                if (file) showImage(file);
             });
             imageFile.addEventListener("change", function () {
                 if (imageFile.files && imageFile.files[0]) showImage(imageFile.files[0]);
@@ -486,6 +452,19 @@
                 canvas.width = cameraPreview.videoWidth;
                 canvas.height = cameraPreview.videoHeight;
                 canvas.getContext("2d").drawImage(cameraPreview, 0, 0, canvas.width, canvas.height);
+                const pixels = canvas.getContext("2d").getImageData(
+                    0, 0, canvas.width, canvas.height
+                ).data;
+                let luminanceTotal = 0;
+                let sampleCount = 0;
+                for (let index = 0; index < pixels.length; index += 400) {
+                    luminanceTotal += 0.299 * pixels[index] + 0.587 * pixels[index + 1] + 0.114 * pixels[index + 2];
+                    sampleCount++;
+                }
+                if (sampleCount && luminanceTotal / sampleCount < 45) {
+                    setCameraStatus("Low lighting detected. Move to a brighter area or turn on a light before capturing.", true);
+                    return;
+                }
                 canvas.toBlob(function (blob) {
                     if (!blob) {
                         showResult("Capture failed", "The camera image could not be captured. Please try again.", true);
@@ -517,7 +496,6 @@
                     const data = await response.json();
                     if (!response.ok) throw new Error(data.message || "Classification failed.");
 
-                    currentPrediction = data;
                     showResult(
                         data.component,
                         `Prediction Confidence: ${Number(data.confidence).toFixed(1)}% · ${data.status_message}`,
@@ -525,25 +503,6 @@
                     );
                     componentInfo.textContent = data.component_info;
                     componentInfo.hidden = false;
-                    if (data.recommendation) {
-                        const heading = document.createElement("h3");
-                        heading.textContent = "Recycling recommendation";
-                        resultDetails.appendChild(heading);
-                        [
-                            ["Disposition", data.recommendation.disposition],
-                            ["Reuse", data.recommendation.reuse],
-                            ["Handling", data.recommendation.handling],
-                            ["Recycling", data.recommendation.recycling],
-                            ["Safety", data.recommendation.safety]
-                        ].forEach(function ([label, value]) {
-                            const line = document.createElement("p");
-                            line.textContent = `${label}: ${value}`;
-                            resultDetails.appendChild(line);
-                        });
-                        resultDetails.hidden = false;
-                    }
-                    feedbackCard.hidden = false;
-                    feedbackCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 } catch (error) {
                     console.error("Classification request failed:", error);
                     showResult(
@@ -557,38 +516,6 @@
                 }
             });
 
-            document.getElementById("feedbackForm").addEventListener("submit", async function (event) {
-                event.preventDefault();
-                const form = event.currentTarget;
-                const button = form.querySelector("button[type='submit']");
-                const status = document.getElementById("feedbackStatus");
-                const values = new FormData(form);
-                button.disabled = true;
-                status.textContent = "Sending feedback…";
-                try {
-                    const response = await fetch("/api/feedback", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        credentials: "same-origin",
-                        body: JSON.stringify({
-                            classification_correct: values.get("classification_correct") === "true",
-                            recommendation_useful: values.get("recommendation_useful") === "true",
-                            overall_rating: Number(values.get("overall_rating")),
-                            comments: values.get("comments") || "",
-                            component: currentPrediction ? currentPrediction.component : null
-                        })
-                    });
-                    const data = await response.json();
-                    if (!response.ok) throw new Error(data.message || "Feedback could not be saved.");
-                    status.textContent = "Thank you. Your feedback was saved.";
-                    form.reset();
-                } catch (error) {
-                    console.error("Feedback submission failed:", error);
-                    status.textContent = error.message || "Feedback could not be saved. Please try again.";
-                } finally {
-                    button.disabled = false;
-                }
-            });
             window.addEventListener("pagehide", stopCamera);
         }());
     </script>

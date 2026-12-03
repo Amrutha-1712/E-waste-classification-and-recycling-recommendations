@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Explore the 26 laptop component classes supported by CircuitCycle's classification dataset.">
+    <meta name="description" content="Explore the 11 laptop component classes supported by CircuitCycle's classification dataset.">
     <meta name="theme-color" content="#080d0a">
     <title>Supported Components | CircuitCycle</title>
     <style>
@@ -95,6 +95,8 @@
             background: rgba(168,255,120,.06);
         }
         .component-card h2 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+        .component-card-content { min-width: 0; }
+        .component-detail { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.35; }
         .actions { margin-top: 35px; display: flex; flex-wrap: wrap; gap: 12px; }
         .button {
             padding: 12px 17px;
@@ -129,43 +131,52 @@
     </header>
     <main class="container">
         <div class="intro">
-            <span class="eyebrow">CLASSIFICATION LIBRARY · 26 CLASSES</span>
+            <span class="eyebrow">CLASSIFICATION LIBRARY · 11 CLASSES</span>
             <h1>Supported Laptop Components</h1>
-            <p>These are the 26 component types included in the classification dataset.</p>
         </div>
-        <div class="notice" role="note">For the most reliable result, upload or capture a clear image of one of the components listed below.</div>
-        <section class="component-grid" aria-label="All 26 supported laptop components">
+        <section class="component-grid" aria-label="All 11 supported laptop components">
             <article class="component-card"><span class="component-number">01</span><h2>Battery</h2></article>
-            <article class="component-card"><span class="component-number">02</span><h2>DVDRom</h2></article>
-            <article class="component-card"><span class="component-number">03</span><h2>Hinge</h2></article>
-            <article class="component-card"><span class="component-number">04</span><h2>Keyboard</h2></article>
-            <article class="component-card"><span class="component-number">05</span><h2>Motherboard</h2></article>
-            <article class="component-card"><span class="component-number">06</span><h2>DCCable</h2></article>
-            <article class="component-card"><span class="component-number">07</span><h2>PowerSwitch</h2></article>
-            <article class="component-card"><span class="component-number">08</span><h2>RAM</h2></article>
-            <article class="component-card"><span class="component-number">09</span><h2>ScrewKit</h2></article>
-            <article class="component-card"><span class="component-number">10</span><h2>USBPort</h2></article>
-            <article class="component-card"><span class="component-number">11</span><h2>WifiCard</h2></article>
-            <article class="component-card"><span class="component-number">12</span><h2>Speaker</h2></article>
-            <article class="component-card"><span class="component-number">13</span><h2>CMOSBattery</h2></article>
-            <article class="component-card"><span class="component-number">14</span><h2>HardDiskDrive</h2></article>
-            <article class="component-card"><span class="component-number">15</span><h2>WebCam</h2></article>
-            <article class="component-card"><span class="component-number">16</span><h2>LCDScreen</h2></article>
-            <article class="component-card"><span class="component-number">17</span><h2>Bezel</h2></article>
-            <article class="component-card"><span class="component-number">18</span><h2>HeatSink</h2></article>
-            <article class="component-card"><span class="component-number">19</span><h2>SSD</h2></article>
-            <article class="component-card"><span class="component-number">20</span><h2>CPUFan</h2></article>
-            <article class="component-card"><span class="component-number">21</span><h2>TouchPad</h2></article>
-            <article class="component-card"><span class="component-number">22</span><h2>Processor</h2></article>
-            <article class="component-card"><span class="component-number">23</span><h2>RAMCover</h2></article>
-            <article class="component-card"><span class="component-number">24</span><h2>BasePanel</h2></article>
-            <article class="component-card"><span class="component-number">25</span><h2>TopPanel</h2></article>
-            <article class="component-card"><span class="component-number">26</span><h2>LVDSCable</h2></article>
+            <article class="component-card"><span class="component-number">02</span><h2>Keyboard</h2></article>
+            <article class="component-card"><span class="component-number">03</span><h2>Motherboard</h2></article>
+            <article class="component-card"><span class="component-number">04</span><h2>RAM</h2></article>
+            <article class="component-card"><span class="component-number">05</span><h2>WifiCard</h2></article>
+            <article class="component-card"><span class="component-number">06</span><h2>Speaker</h2></article>
+            <article class="component-card"><span class="component-number">07</span><h2>HardDiskDrive</h2></article>
+            <article class="component-card"><span class="component-number">08</span><h2>LCDScreen</h2></article>
+            <article class="component-card"><span class="component-number">09</span><h2>SSD</h2></article>
+            <article class="component-card"><span class="component-number">10</span><h2>CPUFan</h2></article>
+            <article class="component-card"><span class="component-number">11</span><h2>Processor</h2></article>
         </section>
         <div class="actions">
             <a class="button" href="/classify">Open camera or upload image →</a>
             <a class="button button-secondary" href="/">Back to home</a>
         </div>
     </main>
+    <script>
+        (async function () {
+            try {
+                const response = await fetch("/api/components");
+                if (!response.ok) return;
+                const data = await response.json();
+                const cards = Array.from(document.querySelectorAll(".component-card"));
+                data.components.forEach(function (component, index) {
+                    const card = cards[index];
+                    if (!card) return;
+                    const heading = card.querySelector("h2");
+                    heading.textContent = component.display_name;
+                    const content = document.createElement("div");
+                    content.className = "component-card-content";
+                    content.appendChild(heading);
+                    const detail = document.createElement("span");
+                    detail.className = "component-detail";
+                    detail.textContent = "Recycle: " + component.recyclable + " · Hazardous: " + component.hazardous;
+                    content.appendChild(detail);
+                    card.appendChild(content);
+                });
+            } catch (error) {
+                console.error("Could not load component details:", error);
+            }
+        }());
+    </script>
 </body>
 </html>

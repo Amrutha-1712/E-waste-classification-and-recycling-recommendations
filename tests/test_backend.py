@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import base64
 from io import BytesIO
-import sqlite3
+import json
+import sys
 import threading
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
+import numpy as np
 import backend.app as backend_app
-from backend.feedback_store import save_feedback
+import backend.model_service as model_service
 from backend.evaluate_independent import evaluate
-from backend.model_service import ModelUnavailableError
+from backend.model_service import Classifier, ModelUnavailableError
 from backend.dataset_tools import build_split_manifest, inspect_dataset
 from PIL import Image
 
@@ -52,13 +55,122 @@ def test_classification_requires_a_file():
     assert response.json["success"] is False
 
 
+def test_feedback_endpoint_is_not_available():
+    response = _client().post("/api/feedback", json={"overall_rating": 5})
+
+    assert response.status_code == 404
+
+
 def test_existing_pages_are_served_with_case_sensitive_template_names():
     client = _client()
 
-    assert client.get("/").status_code == 200
+    home = client.get("/")
+    assert home.status_code == 200
+    assert home.get_data(as_text=True).count('class="component-card"') == 11
     assert client.get("/register").status_code == 200
     assert client.get("/login").status_code == 200
     assert client.get("/classify").status_code == 200
+    components = client.get("/components")
+    assert components.status_code == 200
+    assert components.get_data(as_text=True).count('class="component-card"') == 11
+
+
+def test_component_library_returns_the_eleven_supported_components():
+    response = _client().get("/api/components")
+
+    assert response.status_code == 200
+    assert response.json["count"] == 11
+    assert [item["dataset_name"] for item in response.json["components"]] == [
+        "Battery",
+        "Keyboard",
+        "Motherboard",
+        "RAM",
+        "WifiCard",
+        "Speaker",
+        "HardDiskDrive",
+        "LCDScreen",
+        "SSD",
+        "CPUFan",
+        "Processor",
+    ]
+
+
+def test_training_rejects_removed_or_unexpected_classes():
+    from backend.component_info import COMPONENT_INFO
+    from backend.train_model import _validate_class_names
+
+    _validate_class_names(list(COMPONENT_INFO))
+
+    try:
+        _validate_class_names([*COMPONENT_INFO, "TouchPad"])
+    except RuntimeError as error:
+        assert "11 supported components" in str(error)
+    else:
+        raise AssertionError("Training must reject a dataset with the removed class.")
+
+
+def test_classifier_averages_views_and_accepts_valid_confidence_below_50_percent():
+    class FakeModel:
+        def predict(self, batch, verbose):
+            assert batch.shape[0] == 2
+            assert batch.shape[1:] == (384, 384, 3)
+            return np.asarray([
+                [0.32, 0.28, 0.40],
+                [0.34, 0.26, 0.40],
+            ])
+
+    classifier = Classifier(
+        FakeModel(),
+        ["CPUFan", "SSD", "Keyboard"],
+        rejection_threshold=0.20,
+    )
+    result = classifier.predict(Image.new("RGB", (32, 48), (100, 120, 140)))
+
+    assert result["component"] == "Keyboard"
+    assert result["classification_status"] == "classified"
+    assert result["confidence"] == 0.40
+
+
+def test_classifier_rejects_close_top_class_scores():
+    class FakeModel:
+        def predict(self, batch, verbose):
+            return np.asarray(
+                [
+                    [0.48, 0.45, 0.04, 0.03],
+                    [0.47, 0.46, 0.04, 0.03],
+                ]
+            )
+
+    classifier = Classifier(
+        FakeModel(),
+        ["HardDiskDrive", "SSD", "Speaker", "Battery"],
+        rejection_threshold=0.30,
+    )
+    result = classifier.predict(Image.new("RGB", (32, 48), (100, 120, 140)))
+
+    assert result["confidence"] > classifier.rejection_threshold
+    assert result["decision_score"] < classifier.rejection_threshold
+    assert result["classification_status"] == "unknown"
+    assert result["component"] == "Unknown or Unrecognized Component"
+
+
+def test_classifier_rejects_scores_below_operational_cutoff():
+    class FakeModel:
+        def predict(self, batch, verbose):
+            return np.asarray([
+                [0.20, 0.20, 0.20, 0.20, 0.20],
+                [0.20, 0.20, 0.20, 0.20, 0.20],
+            ])
+
+    classifier = Classifier(
+        FakeModel(),
+        ["CPUFan", "SSD", "Keyboard", "Battery", "RAM"],
+        rejection_threshold=0.50,
+    )
+    result = classifier.predict(Image.new("RGB", (32, 48), (100, 120, 140)))
+
+    assert result["component"] == "Unknown or Unrecognized Component"
+    assert result["classification_status"] == "unknown"
 
 
 def test_corrupt_image_is_rejected_before_model_loading(monkeypatch):
@@ -76,7 +188,7 @@ def test_corrupt_image_is_rejected_before_model_loading(monkeypatch):
     assert response.json["message"] == "The image is invalid or corrupted."
 
 
-def test_classifier_returns_specific_recommendation(monkeypatch):
+def test_classifier_returns_component_result(monkeypatch):
     class FakeClassifier:
         def predict(self, image):
             assert image.mode == "RGB"
@@ -98,9 +210,9 @@ def test_classifier_returns_specific_recommendation(monkeypatch):
     assert response.json["component"] == "Battery"
     assert response.json["confidence"] == 98.5
     assert response.json["component_info"] == (
-        "Component: Battery\nRecyclable: Yes\nHazardous: Yes"
+        "Component: Battery\nHazardous: Yes"
     )
-    assert response.json["recommendation"]["reuse"].startswith("Reuse only")
+    assert "recommendation" not in response.json
 
 
 def test_classifier_accepts_base64_data_uri(monkeypatch):
@@ -137,69 +249,153 @@ def test_missing_model_is_reported_as_unavailable(monkeypatch):
     assert "No trained model" in response.json["message"]
 
 
-def test_feedback_is_validated_and_persisted(monkeypatch):
-    stored = {}
-
-    def save(payload):
-        stored.update(payload)
-        return 12
-
-    monkeypatch.setattr(backend_app, "save_feedback", save)
-    response = _client().post(
-        "/api/feedback",
-        json={
-            "classification_correct": True,
-            "recommendation_useful": False,
-            "overall_rating": 4,
-            "comments": "Useful safety guidance",
-            "component": "Battery",
-        },
+def test_old_class_mapping_requires_retraining(monkeypatch, tmp_path):
+    model_path = tmp_path / "model.keras"
+    class_indices_path = tmp_path / "class_indices.json"
+    threshold_path = tmp_path / "rejection_threshold.json"
+    model_path.touch()
+    class_names = list(model_service.COMPONENT_INFO) + [
+        f"RemovedComponent{index}" for index in range(14)
+    ]
+    class_indices_path.write_text(
+        json.dumps({str(index): name for index, name in enumerate(class_names)}),
+        encoding="utf-8",
     )
+    threshold_path.write_text(json.dumps({"threshold": 0.25}), encoding="utf-8")
 
-    assert response.status_code == 201
-    assert response.json["feedback_id"] == 12
-    assert stored["classification_correct"] is True
-    assert stored["recommendation_useful"] is False
-
-
-def test_feedback_store_writes_to_sqlite(tmp_path):
-    database = tmp_path / "feedback.sqlite3"
-    feedback_id = save_feedback(
-        {
-            "classification_correct": True,
-            "recommendation_useful": True,
-            "overall_rating": 5,
-            "component": "RAM",
-            "comments": "Clear instructions",
-        },
-        database,
+    fake_tensorflow = SimpleNamespace(
+        keras=SimpleNamespace(
+            models=SimpleNamespace(load_model=lambda *_args, **_kwargs: object())
+        )
     )
+    monkeypatch.setitem(sys.modules, "tensorflow", fake_tensorflow)
+    monkeypatch.setattr(model_service, "_classifier", None)
+    monkeypatch.setattr(model_service, "MODEL_PATH", model_path)
+    monkeypatch.setattr(model_service, "CLASS_INDICES_PATH", class_indices_path)
+    monkeypatch.setattr(model_service, "THRESHOLD_PATH", threshold_path)
 
-    with sqlite3.connect(database) as connection:
-        row = connection.execute(
-            "SELECT classification_correct, recommendation_useful, overall_rating, component, comments "
-            "FROM feedback WHERE id = ?",
-            (feedback_id,),
-        ).fetchone()
-
-    assert row == (1, 1, 5, "RAM", "Clear instructions")
+    try:
+        model_service.get_classifier()
+    except ModelUnavailableError as error:
+        assert "Retrain the model" in str(error)
+    else:
+        raise AssertionError("A model with the removed class set must be rejected.")
 
 
-def test_invalid_feedback_is_not_saved(monkeypatch):
-    def fail_if_called(_payload):
-        raise AssertionError("Invalid feedback must not be persisted.")
-
-    monkeypatch.setattr(backend_app, "save_feedback", fail_if_called)
-    response = _client().post(
-        "/api/feedback",
-        json={
-            "classification_correct": "yes",
-            "recommendation_useful": True,
-            "overall_rating": 8,
-        },
+def test_model_output_must_match_current_class_mapping(monkeypatch, tmp_path):
+    model_path = tmp_path / "model.keras"
+    class_indices_path = tmp_path / "class_indices.json"
+    threshold_path = tmp_path / "rejection_threshold.json"
+    model_path.touch()
+    class_indices_path.write_text(
+        json.dumps(
+            {
+                str(index): name
+                for index, name in enumerate(model_service.COMPONENT_INFO)
+            }
+        ),
+        encoding="utf-8",
     )
+    threshold_path.write_text(json.dumps({"threshold": 0.25}), encoding="utf-8")
 
-    assert response.status_code == 400
+    class FakeModel:
+        output_shape = (None, 26)
+
+    fake_tensorflow = SimpleNamespace(
+        keras=SimpleNamespace(
+            models=SimpleNamespace(load_model=lambda *_args, **_kwargs: FakeModel())
+        )
+    )
+    monkeypatch.setitem(sys.modules, "tensorflow", fake_tensorflow)
+    monkeypatch.setattr(model_service, "_classifier", None)
+    monkeypatch.setattr(model_service, "MODEL_PATH", model_path)
+    monkeypatch.setattr(model_service, "CLASS_INDICES_PATH", class_indices_path)
+    monkeypatch.setattr(model_service, "THRESHOLD_PATH", threshold_path)
+
+    try:
+        model_service.get_classifier()
+    except ModelUnavailableError as error:
+        assert "does not match its class mapping" in str(error)
+    else:
+        raise AssertionError("A 26-output model must not load with an 11-class mapping.")
+
+
+def test_non_efficientnet_artifact_requires_retraining(monkeypatch, tmp_path):
+    model_path = tmp_path / "model.keras"
+    class_indices_path = tmp_path / "class_indices.json"
+    threshold_path = tmp_path / "rejection_threshold.json"
+    model_path.touch()
+    class_indices_path.write_text(
+        json.dumps(
+            {
+                str(index): name
+                for index, name in enumerate(model_service.COMPONENT_INFO)
+            }
+        ),
+        encoding="utf-8",
+    )
+    threshold_path.write_text(json.dumps({"threshold": 0.25}), encoding="utf-8")
+
+    class FakeModel:
+        name = "MobileNetV2_ewaste"
+        output_shape = (None, len(model_service.COMPONENT_INFO))
+
+    fake_tensorflow = SimpleNamespace(
+        keras=SimpleNamespace(
+            models=SimpleNamespace(load_model=lambda *_args, **_kwargs: FakeModel())
+        )
+    )
+    monkeypatch.setitem(sys.modules, "tensorflow", fake_tensorflow)
+    monkeypatch.setattr(model_service, "_classifier", None)
+    monkeypatch.setattr(model_service, "MODEL_PATH", model_path)
+    monkeypatch.setattr(model_service, "CLASS_INDICES_PATH", class_indices_path)
+    monkeypatch.setattr(model_service, "THRESHOLD_PATH", threshold_path)
+
+    try:
+        model_service.get_classifier()
+    except ModelUnavailableError as error:
+        assert "not the required EfficientNetV2S classifier" in str(error)
+    else:
+        raise AssertionError("A non-EfficientNetV2S model must be rejected.")
+
+
+def test_old_rejection_threshold_requires_retraining(monkeypatch, tmp_path):
+    model_path = tmp_path / "model.keras"
+    class_indices_path = tmp_path / "class_indices.json"
+    threshold_path = tmp_path / "rejection_threshold.json"
+    model_path.touch()
+    class_indices_path.write_text(
+        json.dumps(
+            {
+                str(index): name
+                for index, name in enumerate(model_service.COMPONENT_INFO)
+            }
+        ),
+        encoding="utf-8",
+    )
+    threshold_path.write_text(json.dumps({"threshold": 0.25}), encoding="utf-8")
+
+    class FakeModel:
+        name = "EfficientNetV2S_ewaste"
+        output_shape = (None, len(model_service.COMPONENT_INFO))
+
+    fake_tensorflow = SimpleNamespace(
+        keras=SimpleNamespace(
+            models=SimpleNamespace(load_model=lambda *_args, **_kwargs: FakeModel())
+        )
+    )
+    monkeypatch.setitem(sys.modules, "tensorflow", fake_tensorflow)
+    monkeypatch.setattr(model_service, "_classifier", None)
+    monkeypatch.setattr(model_service, "MODEL_PATH", model_path)
+    monkeypatch.setattr(model_service, "CLASS_INDICES_PATH", class_indices_path)
+    monkeypatch.setattr(model_service, "THRESHOLD_PATH", threshold_path)
+
+    try:
+        model_service.get_classifier()
+    except ModelUnavailableError as error:
+        assert "outdated scoring method" in str(error)
+    else:
+        raise AssertionError("A threshold with legacy scoring must require retraining.")
 
 
 def test_legacy_password_is_upgraded_after_successful_login(monkeypatch):
@@ -503,8 +699,10 @@ def test_split_is_deterministic_and_stratified(tmp_path):
     second = build_split_manifest(tmp_path, seed=7)
     assert first["train"] == second["train"]
     assert first["validation"] == second["validation"]
+    assert first["test"] == second["test"]
     assert first["counts"]["train"] == {"Battery": 8, "RAM": 8}
-    assert first["counts"]["validation"] == {"Battery": 2, "RAM": 2}
+    assert first["counts"]["validation"] == {"Battery": 1, "RAM": 1}
+    assert first["counts"]["test"] == {"Battery": 1, "RAM": 1}
 
 
 def test_exact_duplicate_images_stay_in_one_split(tmp_path):
@@ -520,13 +718,120 @@ def test_exact_duplicate_images_stay_in_one_split(tmp_path):
     manifest = build_split_manifest(tmp_path, seed=3)
     split_by_path = {
         item["path"]: split
-        for split in ("train", "validation")
+        for split in ("train", "validation", "test")
         for item in manifest[split]
     }
 
     assert split_by_path[str(class_dir / "copy-a.jpg")] == split_by_path[
         str(class_dir / "copy-b.jpg")
     ]
+
+
+def test_rejection_threshold_targets_validation_accuracy_without_test_data():
+    from backend.train_model import _select_rejection_threshold
+
+    scores = np.asarray([
+        [0.90, 0.10],
+        [0.80, 0.20],
+        [0.60, 0.40],
+        [0.55, 0.45],
+    ])
+    threshold, accepted_accuracy, accepted_count, target_met = (
+        _select_rejection_threshold(
+            scores,
+            [0, 0, 1, 0],
+            target_accuracy=1.0,
+            minimum_coverage=0.5,
+        )
+    )
+
+    assert np.isclose(threshold, 0.7)
+    assert accepted_accuracy == 1.0
+    assert accepted_count == 2
+    assert target_met is True
+
+
+def test_rejection_threshold_reports_when_validation_cannot_reach_target():
+    from backend.train_model import _select_rejection_threshold
+
+    scores = np.asarray([
+        [0.90, 0.10],
+        [0.80, 0.20],
+        [0.70, 0.30],
+        [0.60, 0.40],
+    ])
+    _threshold, accepted_accuracy, accepted_count, target_met = (
+        _select_rejection_threshold(
+            scores,
+            [1, 0, 1, 1],
+            target_accuracy=1.0,
+            minimum_coverage=0.5,
+        )
+    )
+
+    assert accepted_accuracy < 1.0
+    assert accepted_count >= 2
+    assert target_met is False
+
+
+def test_rejection_threshold_can_exceed_old_false_acceptance_cap():
+    from backend.train_model import _select_rejection_threshold
+
+    scores = np.asarray([
+        [0.90, 0.10],
+        [0.80, 0.20],
+        [0.60, 0.40],
+        [0.55, 0.45],
+    ])
+    threshold, accepted_accuracy, accepted_count, target_met = (
+        _select_rejection_threshold(
+            scores,
+            [0, 0, 1, 0],
+            target_accuracy=1.0,
+            minimum_coverage=0.5,
+        )
+    )
+
+    assert np.isclose(threshold, 0.7)
+    assert accepted_accuracy == 1.0
+    assert accepted_count == 2
+    assert target_met is True
+
+
+def test_training_evaluation_averages_original_and_flipped_views():
+    from backend.train_model import _predict_mirrored_average
+
+    class FakeModel:
+        def predict(self, batch, verbose):
+            assert tuple(batch.shape) == (4, 384, 384, 3)
+            first_pixel = np.asarray(batch[:, 0, 0, 0])
+            return np.stack((first_pixel, 1.0 - first_pixel), axis=1)
+
+    images = np.zeros((2, 384, 384, 3), dtype=np.float32)
+    images[0, :, 0, 0] = 1.0
+    result = _predict_mirrored_average(FakeModel(), images)
+
+    np.testing.assert_allclose(result[0], [0.5, 0.5])
+    np.testing.assert_allclose(result[1], [0.0, 1.0])
+
+
+def test_training_dataset_applies_exif_orientation(tmp_path):
+    from backend.train_model import _dataset_from_records
+
+    image_path = tmp_path / "rotated.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (40, 20), (255, 0, 0)).save(
+        image_path, format="JPEG", exif=exif
+    )
+    dataset = _dataset_from_records(
+        [{"path": str(image_path), "label": 0}], batch_size=1, training=False
+    )
+    images, _ = next(iter(dataset))
+    red_pixels = np.asarray(images[0])[:, :, 0] > 200
+    rows, columns = np.where(red_pixels)
+
+    assert rows.max() - rows.min() > columns.max() - columns.min()
 
 
 def test_dataset_audit_reports_cross_split_exact_duplicates(tmp_path):
@@ -544,6 +849,19 @@ def test_dataset_audit_reports_cross_split_exact_duplicates(tmp_path):
     assert report["split_totals"] == {"raw": 1, "augmented": 1}
     assert len(report["exact_duplicates"]) == 1
     assert report["corrupt_images"] == []
+
+
+def test_dataset_audit_accepts_missing_augmented_split(tmp_path):
+    raw_class = tmp_path / "Raw Data" / "Raw Data" / "1. Battery"
+    raw_class.mkdir(parents=True)
+    (raw_class / "battery.jpg").write_bytes(_image_bytes())
+
+    report = inspect_dataset(tmp_path)
+
+    assert report["augmented_data_present"] is False
+    assert report["class_count"] == 1
+    assert report["split_totals"] == {"raw": 1, "augmented": 0}
+    assert report["classes"][0]["augmented"] == 0
 
 
 def test_independent_evaluation_stays_pending_when_dataset_is_missing(tmp_path):

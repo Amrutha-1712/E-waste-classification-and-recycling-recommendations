@@ -11,7 +11,6 @@ import json
 import os
 import secrets
 import smtplib
-import sqlite3
 import ssl
 import threading
 import time
@@ -24,8 +23,7 @@ from threading import Thread
 from PIL import Image, UnidentifiedImageError
 from dotenv import load_dotenv
 
-from .feedback_store import save_feedback
-from .component_info import get_component_info
+from .component_info import COMPONENT_INFO, DISPLAY_NAMES, get_component_info
 from .model_service import ModelUnavailableError, get_classifier
 from .recommendations import RECOMMENDATIONS, get_recommendation
 
@@ -219,6 +217,25 @@ def classify_page():
 @app.route('/components.html')
 def components_page():
     return render_template('components.html')
+
+
+@app.route("/api/components", methods=["GET"])
+def component_library():
+    components = [
+        {
+            "index": index,
+            "dataset_name": name,
+            "display_name": DISPLAY_NAMES[name],
+            "recyclable": recyclable,
+            "hazardous": hazardous,
+        }
+        for index, (name, (recyclable, hazardous)) in enumerate(
+            COMPONENT_INFO.items(), start=1
+        )
+    ]
+    return jsonify(
+        {"success": True, "count": len(components), "components": components}
+    ), 200
 
 
 def find_user_by_email(users, email):
@@ -651,7 +668,7 @@ def home_page():
                 });
 
                 input.addEventListener('change', async function () {
-                    const file = input.files && input.files[0];
+                const file = input.files && input.files[0];
                     if (!file) return;
                     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
                         status.textContent = 'Choose a PNG, JPG, or WebP image.';
@@ -1005,58 +1022,7 @@ def classify_image():
             if prediction["classification_status"] == "classified"
             else "Unknown or Unrecognized Component"
         ),
-        "recommendation": recommendation,
     }), 200
-
-
-@app.route("/api/feedback", methods=["POST"])
-def submit_feedback():
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict):
-        return jsonify({"success": False, "message": "Submit feedback as JSON."}), 400
-
-    classification_correct = payload.get("classification_correct")
-    recommendation_useful = payload.get("recommendation_useful")
-    overall_rating = payload.get("overall_rating")
-    component = payload.get("component")
-    comments = payload.get("comments", "")
-    if type(classification_correct) is not bool or type(recommendation_useful) is not bool:
-        return jsonify({
-            "success": False,
-            "message": "Answer both classification and recommendation questions.",
-        }), 400
-    if (
-        not isinstance(overall_rating, int)
-        or isinstance(overall_rating, bool)
-        or not 1 <= overall_rating <= 5
-    ):
-        return jsonify({"success": False, "message": "Choose a rating from 1 to 5."}), 400
-    if component is not None and (
-        not isinstance(component, str) or len(component) > 80
-    ):
-        return jsonify({"success": False, "message": "The component value is invalid."}), 400
-    if not isinstance(comments, str) or len(comments) > 1000:
-        return jsonify({
-            "success": False,
-            "message": "Feedback comments must be 1,000 characters or fewer.",
-        }), 400
-
-    try:
-        feedback_id = save_feedback({
-            "classification_correct": classification_correct,
-            "recommendation_useful": recommendation_useful,
-            "overall_rating": overall_rating,
-            "component": component,
-            "comments": comments.strip(),
-        })
-    except sqlite3.Error:
-        app.logger.exception("Unable to persist feedback.")
-        return jsonify({
-            "success": False,
-            "message": "Feedback could not be saved right now.",
-        }), 503
-
-    return jsonify({"success": True, "feedback_id": feedback_id}), 201
 
 
 @app.errorhandler(413)

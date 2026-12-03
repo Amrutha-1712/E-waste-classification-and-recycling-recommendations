@@ -6,7 +6,9 @@ from threading import Lock
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
+
+from .component_info import COMPONENT_INFO
 
 
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
@@ -14,6 +16,9 @@ MODEL_PATH = ARTIFACTS_DIR / "best_ewaste_model.keras"
 CLASS_INDICES_PATH = ARTIFACTS_DIR / "class_indices.json"
 THRESHOLD_PATH = ARTIFACTS_DIR / "rejection_threshold.json"
 UNKNOWN_LABEL = "Unknown or Unrecognized Component"
+EXPECTED_MODEL_NAME = "EfficientNetV2S_ewaste"
+IMAGE_SIZE = 384
+REJECTION_SCORE_VERSION = "confidence_margin_v1"
 
 _lock = Lock()
 _classifier: "Classifier | None" = None
@@ -21,6 +26,22 @@ _classifier: "Classifier | None" = None
 
 class ModelUnavailableError(RuntimeError):
     pass
+
+
+def prediction_quality(scores: Any) -> np.ndarray:
+    probabilities = np.asarray(scores)
+    if (
+        probabilities.ndim != 2
+        or probabilities.shape[1] < 2
+        or not np.isfinite(probabilities).all()
+    ):
+        raise ValueError(
+            "Prediction scores must be a finite matrix with at least two classes."
+        )
+    top_two = np.partition(probabilities, -2, axis=1)[:, -2:]
+    confidence = top_two.max(axis=1)
+    margin = top_two[:, 1] - top_two[:, 0]
+    return (confidence + margin) / 2.0
 
 
 class Classifier:
@@ -34,20 +55,31 @@ class Classifier:
     def predict(self, image: Image.Image) -> dict[str, Any]:
         import tensorflow as tf
 
+        oriented = ImageOps.exif_transpose(image).convert("RGB")
         resized = tf.image.resize_with_pad(
-            np.asarray(image.convert("RGB"), dtype=np.float32), 224, 224
+            np.asarray(oriented, dtype=np.float32), IMAGE_SIZE, IMAGE_SIZE
         ).numpy()
-        scores = np.asarray(self.model.predict(resized[None, ...], verbose=0))[0]
-        if scores.ndim != 1 or len(scores) != len(self.class_names):
-            raise ModelUnavailableError("The model output does not match its class mapping.")
+        prediction_batch = np.stack(
+            (resized, np.flip(resized, axis=1)), axis=0
+        )
+        predictions = np.asarray(
+            self.model.predict(prediction_batch, verbose=0)
+        )
+        if predictions.shape != (2, len(self.class_names)):
+            raise ModelUnavailableError(
+                "The model output does not match its class mapping."
+            )
+        scores = predictions.mean(axis=0)
 
         index = int(np.argmax(scores))
         confidence = float(scores[index])
-        is_known = confidence >= self.rejection_threshold
+        quality = float(prediction_quality(scores[np.newaxis, :])[0])
+        is_known = quality >= self.rejection_threshold
         return {
             "component": self.class_names[index] if is_known else UNKNOWN_LABEL,
             "predicted_component": self.class_names[index],
             "confidence": confidence,
+            "decision_score": quality,
             "classification_status": "classified" if is_known else "unknown",
             "recommendation": None,
         }
@@ -99,5 +131,33 @@ def get_classifier() -> Classifier:
         class_names = [
             class_indices[str(index)] for index in range(len(class_indices))
         ]
+        if (
+            len(class_names) != len(COMPONENT_INFO)
+            or set(class_names) != set(COMPONENT_INFO)
+        ):
+            raise ModelUnavailableError(
+                "The saved class mapping does not match the 11 supported components. "
+                "Retrain the model to generate compatible artifacts."
+            )
+        output_shape = getattr(model, "output_shape", None)
+        if (
+            not isinstance(output_shape, tuple)
+            or not output_shape
+            or output_shape[-1] != len(class_names)
+        ):
+            raise ModelUnavailableError(
+                "The saved model output does not match its class mapping. "
+                "Retrain the model to generate compatible artifacts."
+            )
+        if getattr(model, "name", None) != EXPECTED_MODEL_NAME:
+            raise ModelUnavailableError(
+                "The saved model is not the required EfficientNetV2S classifier. "
+                "Retrain the model to generate compatible artifacts."
+            )
+        if threshold_data.get("score_version") != REJECTION_SCORE_VERSION:
+            raise ModelUnavailableError(
+                "The saved rejection threshold uses an outdated scoring method. "
+                "Retrain the model to generate compatible artifacts."
+            )
         _classifier = Classifier(model, class_names, threshold)
         return _classifier
