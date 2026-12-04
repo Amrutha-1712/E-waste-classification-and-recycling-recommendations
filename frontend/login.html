@@ -90,7 +90,12 @@
             border: 1px solid #39ff8855;
             overflow: hidden;
             box-shadow: 0 0 25px #39ff8815, 0 25px 80px #000;
-            animation: enter .7s ease
+            animation: enter .7s ease;
+            transition: box-shadow .4s ease
+        }
+
+        .card:hover {
+            box-shadow: 0 0 32px #39ff8820, 0 25px 80px #000
         }
 
         .card:before {
@@ -274,11 +279,6 @@
             box-shadow: 0 0 0 3px #39ff8818, 0 0 15px #39ff8810
         }
 
-        .forgot {
-            text-align: right;
-            margin: -2px 0 20px
-        }
-
         a {
             color: var(--g);
             text-decoration: none;
@@ -332,29 +332,6 @@
             transform: scale(.98)
         }
 
-        .google {
-            width: 100%;
-            padding: 13px;
-            margin-top: 12px;
-            background: #0b160e;
-            color: white;
-            border: 1px solid #304a37;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: .25s
-        }
-
-        .google:hover {
-            border-color: var(--g);
-            background: #102317
-        }
-
-        .google b {
-            font-size: 17px;
-            color: #4285f4;
-            margin-right: 8px
-        }
-
         .msg {
             font-size: 12px;
             text-align: center;
@@ -382,13 +359,28 @@
             color: var(--g)
         }
 
-        .hidden {
-            display: none !important
-        }
-
         .section {
             animation: enter .35s ease
         }
+
+        #login > * {
+            animation: enter .55s ease both
+        }
+
+        #login > :nth-child(1) { animation-delay: .12s }
+        #login > :nth-child(2) { animation-delay: .2s }
+        #login > :nth-child(3) { animation-delay: .28s }
+        #login > :nth-child(4) { animation-delay: .36s }
+        #login > :nth-child(5) { animation-delay: .44s }
+        #login > :nth-child(6) { animation-delay: .52s }
+        #login > :nth-child(7) { animation-delay: .6s }
+
+        #login .field {
+            animation: enter .55s ease both
+        }
+
+        #login .field:first-child { animation-delay: .42s }
+        #login .field:nth-child(2) { animation-delay: .5s }
 
         @keyframes enter {
             from {
@@ -551,26 +543,11 @@
                             name="username" placeholder="Enter username or email" autocomplete="username" required></div>
                     <div class="field"><label for="password">PASSWORD</label><input id="password" type="password"
                             name="password" placeholder="Enter your password" autocomplete="current-password" required></div>
-                    <div class="forgot"><a href="/forgot-password" id="forgotLink">Forgot Password?</a></div>
                     <button class="btn" type="submit">LOGIN TO DASHBOARD &nbsp; ↗</button>
                 </form>
-                <button class="google" id="googleBtn" type="button"><b>G</b> Continue with Google</button>
                 <div class="msg" id="loginMsg" role="status"></div>
                 <div class="register">Don't have an account? <a href="register.html">Register Here ↗</a></div>
                 <div class="footer"><span>✦</span> EVERY DEVICE DESERVES A SECOND LIFE</div>
-            </section>
-
-            <section id="recovery" class="section hidden">
-                <div class="kicker">✦ &nbsp; ACCOUNT RECOVERY</div>
-                <h2>Forgot <span class="green">Password?</span></h2>
-                <p class="desc">Enter your registered email address.</p>
-                <form id="emailForm">
-                    <div class="field"><label for="email">REGISTERED EMAIL</label><input id="email" name="email" type="email"
-                            placeholder="Enter your email" required></div>
-                    <button class="btn" type="submit">CONTINUE &nbsp; ↗</button>
-                </form>
-                <div class="msg" id="emailMsg" role="status"></div>
-                <div class="register"><a href="#" id="back">← Back to Login</a></div>
             </section>
         </div>
     </main>
@@ -586,52 +563,12 @@
             p.style.animationDelay = (-Math.random() * 15) + "s";
             area.appendChild(p);
         }
-        const login = document.getElementById("login");
-        const recovery = document.getElementById("recovery");
-        const apiBase = location.port === "5000" ? "" : "http://127.0.0.1:5000";
-        function showRecovery(on) {
-            login.classList.toggle("hidden", on);
-            recovery.classList.toggle("hidden", !on);
-        }
-        document.getElementById("back").onclick = e => {
-            e.preventDefault(); showRecovery(false);
-        };
         const loginError = new URLSearchParams(location.search).get("error");
         if (loginError === "invalid_credentials") {
             const m = document.getElementById("loginMsg");
             m.style.color = "#ff7777";
             m.textContent = "Incorrect username/email or password.";
         }
-        document.getElementById("emailForm").onsubmit = async e => {
-            e.preventDefault();
-            const m = document.getElementById("emailMsg");
-            const button = e.currentTarget.querySelector("button[type='submit']");
-            const email = document.getElementById("email").value.trim();
-            button.disabled = true;
-            button.textContent = "SENDING...";
-            m.style.color = "#ffd080";
-            m.textContent = "Sending your reset code...";
-            try {
-                const response = await fetch(`${apiBase}/api/password-reset/request`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email })
-                });
-                const result = await response.json();
-                m.style.color = response.ok ? "#39ff88" : "#ff7777";
-                m.textContent = result.message || "Unable to send a reset code.";
-            } catch (err) {
-                m.style.color = "#ff7777";
-                m.textContent = "Unable to connect to the server. Please try again.";
-            } finally {
-                button.disabled = false;
-                button.textContent = "CONTINUE ↗";
-            }
-        };
-        document.getElementById("googleBtn").addEventListener("click", function () {
-    window.open("https://accounts.google.com/", "_blank");
-});
-        
     </script>
 </body>
 

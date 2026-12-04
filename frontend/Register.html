@@ -10,7 +10,7 @@
 :root{--bg:#080d0a;--green:#a8ff78;--bright:#78f29a;--pale:#d7ffb8;--white:#f5fff5;--muted:#a6b8aa;--line:rgba(168,255,120,.25);}
 *{margin:0;padding:0;box-sizing:border-box;font-family:"Segoe UI",Arial,sans-serif;}
 html{scroll-behavior:smooth;}
-body{min-height:100vh;display:flex;justify-content:center;align-items:center;padding:100px 20px 40px;color:var(--white);background:var(--bg);overflow-x:hidden;}
+body{min-height:100vh;display:flex;justify-content:center;align-items:center;padding:100px 20px;color:var(--white);background:var(--bg);overflow-x:hidden;}
 a{text-decoration:none;color:inherit;}
 button,input{font:inherit;}
 .background{position:fixed;inset:0;z-index:-2;overflow:hidden;background:radial-gradient(circle at 15% 15%,#183522 0,transparent 30%),radial-gradient(circle at 90% 85%,#123b25 0,transparent 35%),#080d0a;}
@@ -42,7 +42,8 @@ button,input{font:inherit;}
 @keyframes logoPulse{50%{box-shadow:0 0 25px rgba(168,255,120,.35);}}
 .back-link{color:var(--muted);font-size:13px;transition:.3s;}
 .back-link:hover{color:var(--green);}
-.register-container{width:min(1000px,100%);min-height:610px;display:grid;grid-template-columns:1fr 1fr;overflow:hidden;border:1px solid var(--line);border-radius:24px;background:rgba(15,25,18,.84);backdrop-filter:blur(20px);box-shadow:0 30px 100px rgba(0,0,0,.48);animation:cardAppear 1s .15s ease both;}
+.register-container{width:min(1000px,100%);min-height:610px;display:grid;grid-template-columns:1fr 1fr;overflow:hidden;border:1px solid var(--line);border-radius:24px;background:rgba(15,25,18,.84);backdrop-filter:blur(20px);box-shadow:0 30px 100px rgba(0,0,0,.48);animation:cardAppear 1s .15s ease both;transition:box-shadow .45s,border-color .45s;}
+.register-container:hover{box-shadow:0 30px 100px rgba(0,0,0,.48),0 0 28px rgba(168,255,120,.08);border-color:rgba(168,255,120,.38);}
 @keyframes cardAppear{from{opacity:0;transform:translateY(35px) scale(.98);}to{opacity:1;transform:translateY(0) scale(1);}}
 .welcome-section{position:relative;overflow:hidden;padding:45px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle at 50% 45%,rgba(168,255,120,.13),transparent 48%),linear-gradient(145deg,rgba(168,255,120,.07),rgba(255,255,255,.01));border-right:1px solid rgba(168,255,120,.13);}
 .welcome-section::before{content:"";position:absolute;inset:15px;border:1px solid rgba(168,255,120,.09);border-radius:15px;pointer-events:none;}
@@ -59,13 +60,17 @@ button,input{font:inherit;}
 @keyframes badgeGlow{50%{box-shadow:0 0 20px rgba(168,255,120,.12);}}
 .welcome-decoration{position:absolute;width:210px;height:210px;right:-115px;bottom:-115px;border:1px solid rgba(168,255,120,.16);border-radius:50%;box-shadow:0 0 0 25px rgba(168,255,120,.025),0 0 0 50px rgba(168,255,120,.02);}
 .form-section{padding:42px;background:rgba(9,16,11,.7);}
+.form-section > *{animation:formEntrance .65s ease both;}
+.form-section > :nth-child(1){animation-delay:.3s;}
+.form-section > :nth-child(2){animation-delay:.4s;}
+.form-section > :nth-child(3){animation-delay:.5s;}
+.form-section > :nth-child(4){animation-delay:.65s;}
+.form-section > :nth-child(5){animation-delay:.75s;}
+@keyframes formEntrance{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
 .form-header{margin-bottom:22px;}
 .form-header .eyebrow{color:var(--green);font-size:10px;font-weight:800;letter-spacing:2px;}
 .form-header h2{margin:8px 0;font-size:34px;letter-spacing:-1px;}
 .subtitle{color:var(--muted);font-size:13px;}
-.google-btn{width:100%;min-height:47px;display:flex;align-items:center;justify-content:center;gap:11px;padding:12px;color:#e9f2ea;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.18);border-radius:9px;background:rgba(255,255,255,.045);cursor:pointer;transition:.3s;}
-.google-btn:hover{border-color:var(--green);background:rgba(168,255,120,.07);transform:translateY(-2px);box-shadow:0 8px 25px rgba(168,255,120,.08);}
-.google-icon{width:19px;height:19px;flex-shrink:0;}
 .divider{display:flex;align-items:center;gap:13px;margin:20px 0;color:#849587;font-size:11px;}
 .divider::before,.divider::after{content:"";flex:1;height:1px;background:rgba(168,255,120,.14);}
 .input-box{margin-bottom:15px;}
@@ -89,7 +94,7 @@ button,input{font:inherit;}
 .login-text a:hover{text-shadow:0 0 12px var(--green);}
 .security-note{margin-top:17px;color:#738576;text-align:center;font-size:10px;}
 @media(max-width:800px){
-body{justify-content:flex-start;align-items:center;padding:90px 20px 32px;}
+body{align-items:center;padding:90px 20px;}
 .register-container{max-width:510px;grid-template-columns:1fr;}
 .welcome-section{padding:35px 25px;border-right:none;border-bottom:1px solid rgba(168,255,120,.13);}
 .logo-circle{width:82px;height:82px;margin-bottom:18px;font-size:43px;}
@@ -100,7 +105,7 @@ body{justify-content:flex-start;align-items:center;padding:90px 20px 32px;}
 .form-section{padding:32px;}
 }
 @media(max-width:480px){
-body{padding:85px 13px 25px;}
+body{padding:85px 13px;}
 .navbar{top:12px;padding:9px 11px;}
 .brand{font-size:16px;}
 .brand-mark{width:32px;height:32px;font-size:21px;}
@@ -110,9 +115,6 @@ body{padding:85px 13px 25px;}
 .form-section{padding:27px 20px;}
 .form-header h2{font-size:29px;}
 .input-box{margin-bottom:13px;}
-}
-@media(max-height:760px) and (min-width:801px){
-body{justify-content:flex-start;padding-top:90px;}
 }
 @media(prefers-reduced-motion:reduce){
 *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important;}
@@ -159,21 +161,7 @@ classification, and responsible recycling.
 <p class="subtitle">Register to start using the CircuitCycle system.</p>
 </div>
 
-<!-- Google button: opens Google's sign-in page in a new tab -->
-<a href="https://accounts.google.com/"
-class="google-btn"
-target="_blank"
-rel="noopener noreferrer">
-<svg class="google-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true">
-<path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.8-6.8C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z" transform="translate(0 4)"/>
-<path fill="#4285F4" d="M47 24.5c0-1.6-.2-3.1-.4-4.5H24v9h12.9c-.6 3-2.3 5.5-4.7 7.2l7.7 6C44.4 38 47 31.8 47 24.5z"/>
-<path fill="#FBBC05" d="M10.5 28.6A14.4 14.4 0 0 1 9.8 24c0-1.6.2-3.1.7-4.6l-8-6.2A23.9 23.9 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8z" transform="translate(0 4)"/>
-<path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/>
-</svg>
-Continue with Google
-</a>
-
-<div class="divider">OR REGISTER WITH EMAIL</div>
+<div class="divider">REGISTER WITH EMAIL</div>
 <form id="registerForm" action="/register" method="POST">
 <div class="input-box">
 <label for="username">Username</label>

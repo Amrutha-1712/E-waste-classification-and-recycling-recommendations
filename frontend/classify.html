@@ -229,6 +229,10 @@
         .result-details { margin-top: 12px; }
         .result-details p + p { margin-top: 5px; }
         .result-details h3 { margin: 15px 0 5px; color: var(--green); font-size: 15px; }
+        .result-details .button { max-width: 100%; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+        .recycling-advisory { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+        .recycling-advisory h3 { margin: 0 0 5px; color: var(--green); font-size: 15px; }
+        .recycling-advisory p { margin: 0; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
         .sr-only {
             position: absolute;
             width: 1px;
@@ -363,6 +367,10 @@
             <p id="resultText"></p>
             <p class="component-info" id="componentInfo" hidden></p>
             <div class="result-details" id="resultDetails" hidden></div>
+            <section class="recycling-advisory" id="recyclingAdvisory" aria-labelledby="recyclingAdvisoryTitle" hidden>
+                <h3 id="recyclingAdvisoryTitle">♻️ Recycling Advisory</h3>
+                <p>Please contact an authorized e-waste recycling centre to confirm whether they accept this component before sending it for recycling.</p>
+            </section>
         </div>
 
     </main>
@@ -379,6 +387,7 @@
             const result = document.getElementById("result");
             const componentInfo = document.getElementById("componentInfo");
             const resultDetails = document.getElementById("resultDetails");
+            const recyclingAdvisory = document.getElementById("recyclingAdvisory");
             const cameraStatus = document.getElementById("cameraStatus");
             const openCameraButton = document.getElementById("openCamera");
             let activeStream = null;
@@ -414,6 +423,7 @@
                 componentInfo.hidden = true;
                 resultDetails.replaceChildren();
                 resultDetails.hidden = true;
+                recyclingAdvisory.hidden = true;
                 result.classList.toggle("error", Boolean(isError));
                 result.hidden = false;
             }
@@ -577,6 +587,7 @@
                             resultDetails.append(locationMessage);
                         }
                         resultDetails.hidden = false;
+                        recyclingAdvisory.hidden = false;
                     }
                 } catch (error) {
                     console.error("Classification request failed:", error);

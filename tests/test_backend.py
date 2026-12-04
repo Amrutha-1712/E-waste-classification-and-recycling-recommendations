@@ -75,6 +75,21 @@ def test_existing_pages_are_served_with_case_sensitive_template_names():
     assert components.get_data(as_text=True).count('class="component-card"') == 11
 
 
+def test_auth_pages_only_offer_email_password_authentication():
+    client = _client()
+    login = client.get("/login").get_data(as_text=True)
+    register = client.get("/register").get_data(as_text=True)
+    recovery_path = client.get("/forgot-password").get_data(as_text=True)
+
+    for page in (login, register, recovery_path):
+        assert "Continue with Google" not in page
+        assert "Forgot Password" not in page
+
+    assert 'id="loginForm"' in login
+    assert 'id="registerForm"' in register
+    assert 'id="loginForm"' in recovery_path
+
+
 def test_component_library_returns_the_eleven_supported_components():
     response = _client().get("/api/components")
 

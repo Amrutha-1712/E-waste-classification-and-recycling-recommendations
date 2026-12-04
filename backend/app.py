@@ -195,7 +195,7 @@ def login_page():
 @app.route('/forgot-password')
 @app.route('/forgot-password.html')
 def forgot_password_page():
-    return render_template('forgot-password.html')
+    return render_template('login.html')
 
 @app.route('/reset-password')
 def reset_password_page():
