@@ -212,7 +212,36 @@ def test_classifier_returns_component_result(monkeypatch):
     assert response.json["component_info"] == (
         "Component: Battery\nHazardous: Yes"
     )
+    assert response.json["maps_url"] is None
     assert "recommendation" not in response.json
+
+
+def test_classifier_returns_state_specific_google_maps_search_url(monkeypatch):
+    class FakeClassifier:
+        def predict(self, image):
+            return {
+                "component": "Battery",
+                "predicted_component": "Battery",
+                "confidence": 0.985,
+                "classification_status": "classified",
+            }
+
+    monkeypatch.setattr(backend_app, "get_classifier", FakeClassifier)
+    response = _client().post(
+        "/api/classify",
+        data={
+            "image": (BytesIO(_image_bytes()), "battery.jpg"),
+            "state": "Maharashtra",
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 200
+    assert response.json["state"] == "Maharashtra"
+    assert response.json["maps_url"] == (
+        "https://www.google.com/maps/search/?api=1&query="
+        "authorized+e-waste+recycling+centre+Maharashtra+India"
+    )
 
 
 def test_classifier_accepts_base64_data_uri(monkeypatch):

@@ -940,6 +940,7 @@ def handle_logout():
 
 @app.route("/api/classify", methods=["POST"])
 def classify_image():
+    state = request.form.get("state", "").strip()
     uploaded_file = request.files.get("image")
     if uploaded_file is not None:
         if not uploaded_file.filename:
@@ -948,6 +949,9 @@ def classify_image():
     else:
         payload = request.get_json(silent=True)
         image_data = payload.get("image") if isinstance(payload, dict) else None
+        requested_state = payload.get("state") if isinstance(payload, dict) else None
+        if isinstance(requested_state, str):
+            state = requested_state.strip()
         if not isinstance(image_data, str) or not image_data:
             return jsonify({"success": False, "message": "Select an image to classify."}), 400
         if image_data[:5].lower() == "data:":
@@ -1010,6 +1014,14 @@ def classify_image():
                 "message": "A recommendation is not configured for this model class.",
             }), 503
 
+    maps_url = None
+    if prediction["classification_status"] == "classified" and state:
+        search_query = "authorized e-waste recycling centre " + state + " India"
+        maps_url = (
+            "https://www.google.com/maps/search/?api=1&query="
+            + urllib.parse.quote_plus(search_query)
+        )
+
     return jsonify({
         "success": True,
         "component": prediction["component"],
@@ -1022,6 +1034,8 @@ def classify_image():
             if prediction["classification_status"] == "classified"
             else "Unknown or Unrecognized Component"
         ),
+        "state": state,
+        "maps_url": maps_url,
     }), 200
 
 
