@@ -1,7 +1,73 @@
 # CircuitCycle
 
-CircuitCycle classifies laptop components from a photo and provides component-specific
-recyclability and hazard information. It serves the existing HTML frontend from Flask.
+CircuitCycle is an e-waste classification and recycling guidance app. Upload or
+capture a photo of a laptop component to identify it and gives whether the component is hazardous or not,and gives recycling recommendation places state-wise in India.
+
+The application uses Flask, a TensorFlow EfficientNetV2S image classifier, and an
+HTML frontend. It recognizes 11 laptop-component categories and can return an
+unknown result when an image is uncertain. A standalone Streamlit interface is
+also included.
+
+## Features
+
+- Classify laptop-component images from an upload or camera capture.
+- Gives whether the component is hazardous or not,and gives recycling recommendation places state-wise in India.gives whether the component is hazardous or not,and gives recycling recommendation places state-wise in India.
+- Register and sign in to an account
+- Use the included Streamlit classifier as an alternative interface.
+
+## Quick start
+
+### Requirements
+
+- Git
+- Python 3.12
+- Windows PowerShell for the included startup script
+
+Clone the repository and start the application from its root directory:
+
+```powershell
+git clone https://github.com/Amrutha-1712/E-waste-classification-and-recycling-recommendations.git
+Set-Location E-waste-classification-and-recycling-recommendations
+.\run-project.bat
+```
+
+On first run, the startup script creates a virtual environment, installs the
+project dependencies, generates a local Flask secret, and starts the server.
+When it is ready, open [http://localhost:5000](http://localhost:5000).
+
+The repository includes the trained model and its class mapping and rejection
+threshold, so you can run the classifier without training first. Python 3.12 is
+required by the TensorFlow dependency listed in `requirements.txt`.
+
+To set up or start the project manually in PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:FLASK_SECRET_KEY = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
+.\.venv\Scripts\python.exe -m backend.app
+```
+
+On Linux or macOS, run these commands from the repository root:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+export FLASK_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+python -m backend.app
+```
+
+Then open [http://localhost:5000](http://localhost:5000).
+
+## Contents
+
+- [Dataset inspection and training](#dataset-inspection)
+- [Environment and model training](#environment-and-model-training)
+- [Run the application](#run-the-application)
+- [Streamlit classifier](#streamlit-classifier)
+- [Account data and email password recovery](#account-data-notice)
+- [Tests](#tests)
 
 ## Dataset inspection
 
@@ -12,10 +78,6 @@ The current raw dataset contains these 11 categories:
 - `Raw Data/Raw Data/<number>. <Component>/`
 - Battery, Keyboard, Motherboard, RAM, WifiCard, Speaker, HardDiskDrive,
   LCDScreen, SSD, CPUFan, and Processor.
-
-The trainer checks that the raw folders match these supported classes before
-training. Augmentation is generated online from training images only; separate
-augmented-data folders are not required.
 
 Run the full inventory and exact-duplicate report:
 
@@ -127,7 +189,8 @@ are shown as unknown rather than being presented as reliable class labels.
 
 Previously generated model artifacts are not accepted unless their model identity
 is EfficientNetV2S and their class mapping/output matches the current 11 classes.
-Complete training successfully before starting the classifier.
+The compatible model artifacts included in this repository meet these
+requirements. Retrain only when you want to update the model or its training data.
 
 **No training command can guarantee 100% accuracy on future images.** New shapes,
 camera angles, lighting, and unrepresented component types cannot be learned
@@ -186,8 +249,9 @@ On Windows, run the project with:
 .\run-project.ps1
 ```
 
-The script creates the Python 3.12 environment if needed, installs missing
-dependencies, keeps a local Flask secret, and starts the server.
+Alternatively, run `.\run-project.bat`. The script creates the Python 3.12
+environment if needed, installs missing dependencies, keeps a local Flask
+secret, and starts the server.
 
 Set `FLASK_SECRET_KEY` to a persistent random secret before running the server.
 `FLASK_DEBUG=1` is available only for local development; debug is off by default.
@@ -198,7 +262,7 @@ py -m backend.app
 
 Open `http://localhost:5000`. The classify page accepts an uploaded or
 camera-captured JPEG, PNG, or WebP up to 10 MB. The backend does not save
-classification uploads. Until model training has produced all required artifacts,
+classification uploads. If the required model artifacts are missing or invalid,
 `POST /api/classify` returns HTTP 503 rather than a placeholder prediction.
 
 ## Streamlit classifier
