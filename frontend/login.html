@@ -347,6 +347,114 @@
             margin-top: 22px
         }
 
+        .forgot-link {
+            margin-top: 13px;
+            text-align: center
+        }
+
+        .recovery-modal[hidden] {
+            display: none
+        }
+
+        .recovery-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            display: grid;
+            place-items: center;
+            padding: 18px;
+            background: #000c;
+            backdrop-filter: blur(7px)
+        }
+
+        .recovery-dialog {
+            width: min(440px, 100%);
+            padding: 30px;
+            border: 1px solid #39ff8855;
+            border-radius: 16px;
+            background: #08110b;
+            box-shadow: 0 20px 70px #000;
+            animation: enter .3s ease
+        }
+
+        .recovery-heading {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 10px
+        }
+
+        .recovery-heading h2 {
+            font-size: 25px
+        }
+
+        .close-recovery {
+            padding: 2px 6px;
+            border: 0;
+            background: transparent;
+            color: #a6b8aa;
+            font-size: 24px;
+            cursor: pointer
+        }
+
+        .recovery-desc {
+            margin-bottom: 20px;
+            color: #94a99a;
+            font-size: 13px;
+            line-height: 1.7
+        }
+
+        .otp-boxes {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 16px
+        }
+
+        .otp-boxes input {
+            padding: 12px 4px;
+            text-align: center;
+            font-size: 20px;
+            font-weight: 700
+        }
+
+        .recovery-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 16px
+        }
+
+        .recovery-actions button {
+            border: 0;
+            background: transparent;
+            color: var(--g);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer
+        }
+
+        .recovery-actions button:disabled {
+            color: #688371;
+            cursor: default
+        }
+
+        .recovery-message {
+            min-height: 20px;
+            margin-top: 13px;
+            color: #ff9999;
+            font-size: 12px;
+            line-height: 1.6;
+            text-align: center;
+            overflow-wrap: anywhere
+        }
+
+        .recovery-message.success {
+            color: var(--g)
+        }
+
         .footer {
             text-align: center;
             color: #688371;
@@ -545,12 +653,49 @@
                             name="password" placeholder="Enter your password" autocomplete="current-password" required></div>
                     <button class="btn" type="submit">LOGIN TO DASHBOARD &nbsp; ↗</button>
                 </form>
+                <div class="forgot-link"><a href="/forgot-password" id="forgotPasswordLink">Forgot Password?</a></div>
                 <div class="msg" id="loginMsg" role="status"></div>
                 <div class="register">Don't have an account? <a href="register.html">Register Here ↗</a></div>
                 <div class="footer"><span>✦</span> EVERY DEVICE DESERVES A SECOND LIFE</div>
             </section>
         </div>
     </main>
+
+    <div class="recovery-modal" id="recoveryModal" hidden>
+        <section class="recovery-dialog" role="dialog" aria-modal="true" aria-labelledby="recoveryTitle">
+            <div class="recovery-heading">
+                <h2 id="recoveryTitle">Forgot your password?</h2>
+                <button class="close-recovery" id="closeRecovery" type="button" aria-label="Close">&times;</button>
+            </div>
+            <p class="recovery-desc">Enter your registered email address and we’ll send you a one-time code.</p>
+            <form id="emailStep">
+                <div class="field">
+                    <label for="recoveryEmail">REGISTERED EMAIL</label>
+                    <input id="recoveryEmail" type="email" autocomplete="email" required>
+                </div>
+                <button class="btn" id="sendOtpButton" type="submit">SEND OTP</button>
+            </form>
+            <form id="otpStep" hidden>
+                <div class="field">
+                    <label for="otp1">6-DIGIT OTP</label>
+                    <div class="otp-boxes" id="otpBoxes">
+                        <input id="otp1" type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="OTP digit 1" required>
+                        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 2" required>
+                        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 3" required>
+                        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 4" required>
+                        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 5" required>
+                        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 6" required>
+                    </div>
+                </div>
+                <button class="btn" id="verifyOtpButton" type="submit">VERIFY OTP</button>
+                <div class="recovery-actions">
+                    <button id="backToEmail" type="button">Change email</button>
+                    <button id="resendOtpButton" type="button" disabled>Resend OTP in 30s</button>
+                </div>
+            </form>
+            <div class="recovery-message" id="recoveryMessage" role="status" aria-live="polite"></div>
+        </section>
+    </div>
 
     <script>
         /* Lightweight particles: created locally, no downloads */
@@ -563,6 +708,165 @@
             p.style.animationDelay = (-Math.random() * 15) + "s";
             area.appendChild(p);
         }
+
+        const recoveryModal = document.getElementById("recoveryModal");
+        const forgotPasswordLink = document.getElementById("forgotPasswordLink");
+        const closeRecovery = document.getElementById("closeRecovery");
+        const emailStep = document.getElementById("emailStep");
+        const otpStep = document.getElementById("otpStep");
+        const recoveryEmail = document.getElementById("recoveryEmail");
+        const otpInputs = Array.from(document.querySelectorAll("#otpBoxes input"));
+        const recoveryMessage = document.getElementById("recoveryMessage");
+        const sendOtpButton = document.getElementById("sendOtpButton");
+        const verifyOtpButton = document.getElementById("verifyOtpButton");
+        const resendOtpButton = document.getElementById("resendOtpButton");
+        let resendTimer;
+        let secondsRemaining = 0;
+
+        function showRecoveryMessage(message, success = false) {
+            recoveryMessage.textContent = message;
+            recoveryMessage.classList.toggle("success", success);
+        }
+
+        function openRecovery() {
+            recoveryModal.hidden = false;
+            recoveryEmail.focus();
+        }
+
+        function closeRecoveryDialog() {
+            recoveryModal.hidden = true;
+            window.clearInterval(resendTimer);
+            secondsRemaining = 0;
+            showRecoveryMessage("");
+            forgotPasswordLink.focus();
+        }
+
+        function startResendTimer(seconds) {
+            window.clearInterval(resendTimer);
+            secondsRemaining = seconds;
+            resendOtpButton.disabled = true;
+            const updateTimer = () => {
+                if (secondsRemaining <= 0) {
+                    window.clearInterval(resendTimer);
+                    resendOtpButton.disabled = false;
+                    resendOtpButton.textContent = "Resend OTP";
+                    return;
+                }
+                resendOtpButton.textContent = `Resend OTP in ${secondsRemaining}s`;
+                secondsRemaining -= 1;
+            };
+            updateTimer();
+            resendTimer = window.setInterval(updateTimer, 1000);
+        }
+
+        async function sendOtp() {
+            const button = emailStep.hidden ? resendOtpButton : sendOtpButton;
+            button.disabled = true;
+            showRecoveryMessage("Sending OTP...");
+            try {
+                const response = await fetch("/api/password-reset/request-otp", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({email: recoveryEmail.value})
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    if (result.retry_after) startResendTimer(result.retry_after);
+                    if (result.otp_active) {
+                        emailStep.hidden = true;
+                        otpStep.hidden = false;
+                        showRecoveryMessage("OTP sent to your email", true);
+                        otpInputs[0].focus();
+                        return;
+                    }
+                    throw new Error(result.message || "Unable to send the OTP.");
+                }
+                emailStep.hidden = true;
+                otpStep.hidden = false;
+                otpInputs.forEach(input => { input.value = ""; });
+                startResendTimer(result.resend_after || 30);
+                showRecoveryMessage("OTP sent to your email", true);
+                otpInputs[0].focus();
+            } catch (error) {
+                showRecoveryMessage(error instanceof TypeError
+                    ? "Cannot connect to the server. Please try again."
+                    : error.message);
+            } finally {
+                button.disabled = button === resendOtpButton && secondsRemaining > 0;
+            }
+        }
+
+        forgotPasswordLink.addEventListener("click", event => {
+            if (location.pathname.toLowerCase().includes("forgot-password")) {
+                event.preventDefault();
+                openRecovery();
+            }
+        });
+        closeRecovery.addEventListener("click", closeRecoveryDialog);
+        recoveryModal.addEventListener("click", event => {
+            if (event.target === recoveryModal) closeRecoveryDialog();
+        });
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape" && !recoveryModal.hidden) closeRecoveryDialog();
+        });
+        emailStep.addEventListener("submit", event => {
+            event.preventDefault();
+            sendOtp();
+        });
+        resendOtpButton.addEventListener("click", sendOtp);
+        document.getElementById("backToEmail").addEventListener("click", () => {
+            otpStep.hidden = true;
+            emailStep.hidden = false;
+            showRecoveryMessage("");
+            recoveryEmail.focus();
+        });
+        otpInputs.forEach((input, index) => {
+            input.addEventListener("input", () => {
+                input.value = input.value.replace(/[^0-9]/g, "").slice(-1);
+                if (input.value && index < otpInputs.length - 1) otpInputs[index + 1].focus();
+            });
+            input.addEventListener("keydown", event => {
+                if (event.key === "Backspace" && !input.value && index > 0) {
+                    otpInputs[index - 1].focus();
+                }
+            });
+            input.addEventListener("paste", event => {
+                const pasted = event.clipboardData.getData("text").replace(/[^0-9]/g, "").slice(0, 6);
+                if (!pasted) return;
+                event.preventDefault();
+                pasted.split("").forEach((digit, digitIndex) => {
+                    if (otpInputs[digitIndex]) otpInputs[digitIndex].value = digit;
+                });
+                otpInputs[Math.min(pasted.length, otpInputs.length) - 1].focus();
+            });
+        });
+        otpStep.addEventListener("submit", async event => {
+            event.preventDefault();
+            verifyOtpButton.disabled = true;
+            showRecoveryMessage("Verifying OTP...");
+            try {
+                const response = await fetch("/api/password-reset/verify-otp", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({otp: otpInputs.map(input => input.value).join("")})
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    throw new Error(result.message || "Unable to verify the OTP.");
+                }
+                location.href = "/reset-password";
+            } catch (error) {
+                showRecoveryMessage(error instanceof TypeError
+                    ? "Cannot connect to the server. Please try again."
+                    : error.message);
+            } finally {
+                verifyOtpButton.disabled = false;
+            }
+        });
+        if (location.pathname.toLowerCase().includes("forgot-password")) openRecovery();
+
         const loginError = new URLSearchParams(location.search).get("error");
         if (loginError === "invalid_credentials") {
             const m = document.getElementById("loginMsg");

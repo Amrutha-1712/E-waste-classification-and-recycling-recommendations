@@ -226,11 +226,16 @@ any credentials already present in Git history.
 
 ## Email password recovery
 
-The login page's **Forgot Password?** link opens the email recovery page. The
-backend emails a single-use, random reset link that expires after 15 minutes.
-Reset links can be re-requested after a 60-second cooldown. The new password is
-stored as the same PBKDF2 hash used for registration. No database migration is
-needed; token digests and expiry timestamps are held in the backend process.
+The login page's **Forgot Password?** link opens the recovery dialog. The
+backend emails a six-digit OTP that expires after 10 minutes and can be
+re-requested after a 30-second cooldown. Five incorrect OTP attempts invalidate
+the code. After verification, the new password must be at least eight characters
+and is stored as the same PBKDF2 hash used for registration. The older email
+reset-link endpoints remain available for compatibility.
+
+No database migration is needed for this Flask project: user accounts are stored
+in `users.json`; OTP digests and expiry timestamps are held in the backend
+process, with only the random flow identifier in the signed browser session.
 
 For Gmail, enable 2-Step Verification on the sending Google account and create an
 App Password. Do not use the account's normal Google password. Copy the example
@@ -246,7 +251,9 @@ to the 16-character Google App Password (spaces are optional), and
 `SMTP_SERVER=smtp.gmail.com` with `SMTP_PORT=587`. Set `APP_BASE_URL` to the
 public origin used to open the app (keep `http://localhost:5000` for local
 development). Set `FLASK_SECRET_KEY` to a long, random secret and keep
-`backend\.env` private; it is ignored by Git. For example:
+`backend\.env` private; it is ignored by Git. SMTP settings are read from this
+file directly when it exists, so they take precedence over inherited process
+environment values. For example:
 
 ```powershell
 py -c "import secrets; print(secrets.token_hex(32))"
@@ -262,10 +269,10 @@ alongside the project requirements and start the backend:
 .\run-project.ps1
 ```
 
-Open `http://localhost:5000` and request a reset using an address registered in
-`users.json`. Open the link delivered to that inbox to choose a new password.
+Open `http://localhost:5000` and request an OTP using an address registered in
+`users.json`. Enter the code delivered to that inbox to choose a new password.
 Email delivery requires valid SMTP credentials and network access to Gmail.
-Reset-token state is held in the running Flask process, so use one application
+Reset state is held in the running Flask process, so use one application
 process for local development; a multi-worker deployment should use shared
 server-side storage for reset state.
 

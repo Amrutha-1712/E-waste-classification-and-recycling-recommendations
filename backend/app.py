@@ -21,7 +21,7 @@ from datetime import timedelta
 from email.message import EmailMessage
 from threading import Thread
 from PIL import Image, UnidentifiedImageError
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 from .component_info import COMPONENT_INFO, DISPLAY_NAMES, get_component_info
 from .model_service import ModelUnavailableError, get_classifier
@@ -71,8 +71,13 @@ MAX_CLASSIFICATION_IMAGE_SIZE = 10 * 1024 * 1024
 PASSWORD_HASH_ITERATIONS = 310_000
 PASSWORD_RESET_TOKEN_TTL_SECONDS = 15 * 60
 PASSWORD_RESET_COOLDOWN_SECONDS = 60
+PASSWORD_RESET_OTP_TTL_SECONDS = 10 * 60
+PASSWORD_RESET_OTP_COOLDOWN_SECONDS = 30
+PASSWORD_RESET_OTP_MAX_ATTEMPTS = 5
 password_reset_tokens = {}
 password_reset_requests = {}
+password_reset_otps = {}
+password_reset_otp_requests = {}
 password_reset_lock = threading.Lock()
 
 
@@ -200,10 +205,27 @@ def forgot_password_page():
 @app.route('/reset-password')
 def reset_password_page():
     token = request.args.get('token', '')
-    if get_password_reset_token(token) is None:
+    if token and get_password_reset_token(token) is not None:
+        reset_mode = 'token'
+    else:
+        flow_id = session.get('password_reset_flow_id')
+        with password_reset_lock:
+            reset = password_reset_otps.get(flow_id)
+            otp_reset_is_valid = bool(
+                reset
+                and reset.get('verified')
+                and reset['expires_at'] > time.time()
+            )
+        if not otp_reset_is_valid:
+            return redirect(url_for('forgot_password_page', reset='invalid_token'))
+        reset_mode = 'otp'
+
+    if token and reset_mode != 'token':
         return redirect(url_for('forgot_password_page', reset='invalid_token'))
 
-    response = make_response(render_template('reset-password.html', reset_token=token))
+    response = make_response(render_template(
+        'reset-password.html', reset_token=token, reset_mode=reset_mode
+    ))
     response.headers['Cache-Control'] = 'no-store'
     response.headers['Referrer-Policy'] = 'no-referrer'
     return response
@@ -279,10 +301,15 @@ def deliver_password_reset_email(recipient, reset_url, digest, email, requested_
 
 
 def get_smtp_settings():
-    server = os.environ.get('SMTP_SERVER') or os.environ.get('SMTP_HOST') or 'smtp.gmail.com'
-    username = os.environ.get('SMTP_USERNAME')
-    password = os.environ.get('SMTP_PASSWORD')
-    sender = os.environ.get('SMTP_FROM')
+    smtp_settings = (
+        dotenv_values(dotenv_path=BACKEND_ENV_FILE)
+        if BACKEND_ENV_FILE.is_file()
+        else os.environ
+    )
+    server = smtp_settings.get('SMTP_SERVER') or smtp_settings.get('SMTP_HOST') or 'smtp.gmail.com'
+    username = smtp_settings.get('SMTP_USERNAME')
+    password = smtp_settings.get('SMTP_PASSWORD')
+    sender = smtp_settings.get('SMTP_FROM')
     missing = [
         name for name, value in (
             ('SMTP_SERVER', server),
@@ -297,7 +324,7 @@ def get_smtp_settings():
         )
 
     try:
-        port = int(os.environ.get('SMTP_PORT', '587'))
+        port = int(smtp_settings.get('SMTP_PORT') or '587')
     except ValueError as error:
         raise SMTPConfigurationError("SMTP_PORT must be a number.") from error
     if not 1 <= port <= 65535:
@@ -333,6 +360,32 @@ def send_password_reset_email(email, reset_url):
         smtp.send_message(message)
 
 
+def send_password_reset_otp(email, otp):
+    server, port, username, password, sender = get_smtp_settings()
+    message = EmailMessage()
+    message['Subject'] = 'Your CircuitCycle password reset code'
+    message['From'] = sender
+    message['To'] = email
+    message.set_content(
+        f"Your password reset code is {otp}.\n\n"
+        "This code expires in 10 minutes. If you did not request this, "
+        "you can ignore this email."
+    )
+    message.add_alternative(
+        f"<p>Your password reset code is <strong>{otp}</strong>.</p>"
+        "<p>This code expires in 10 minutes. If you did not request this, "
+        "you can ignore this email.</p>",
+        subtype='html',
+    )
+
+    with smtplib.SMTP(server, port, timeout=15) as smtp:
+        smtp.ehlo()
+        smtp.starttls(context=ssl.create_default_context())
+        smtp.ehlo()
+        smtp.login(username, password)
+        smtp.send_message(message)
+
+
 def password_reset_token_digest(token):
     key = str(app.secret_key).encode("utf-8")
     return hmac.new(key, token.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -351,6 +404,189 @@ def get_password_reset_token(token):
             password_reset_tokens.pop(digest, None)
             return None
         return digest, reset
+
+
+def password_reset_otp_digest(flow_id, otp):
+    key = str(app.secret_key).encode("utf-8")
+    return hmac.new(
+        key, f"{flow_id}:{otp}".encode("ascii"), hashlib.sha256
+    ).hexdigest()
+
+
+@app.route('/api/password-reset/request-otp', methods=['POST'])
+def request_password_reset_otp():
+    payload = request.get_json(silent=True)
+    email = payload.get('email', '') if isinstance(payload, dict) else ''
+    if not isinstance(email, str) or not email.strip():
+        return jsonify({"success": False, "message": "Enter your registered email address."}), 400
+
+    email = email.strip().lower()
+    if "@" not in email:
+        return jsonify({"success": False, "message": "Enter a valid email address."}), 400
+
+    user_id, user_data = find_user_by_email(load_users(), email)
+    if user_data is None:
+        return jsonify({"success": False, "message": "Email not registered"}), 404
+
+    recipient = user_data.get('email') or user_id
+    normalized_email = str(recipient).strip().lower()
+    try:
+        get_smtp_settings()
+    except SMTPConfigurationError as error:
+        app.logger.error("Password reset email configuration error: %s", error)
+        return jsonify({
+            "success": False,
+            "message": "Email sending is not configured. Set SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM in backend/.env, then restart the server."
+        }), 503
+
+    now = time.time()
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    flow_id = session.get('password_reset_flow_id')
+    if not isinstance(flow_id, str) or not flow_id:
+        flow_id = secrets.token_urlsafe(32)
+    digest = password_reset_otp_digest(flow_id, otp)
+    with password_reset_lock:
+        last_request = password_reset_otp_requests.get(normalized_email)
+        if last_request is not None:
+            retry_after = PASSWORD_RESET_OTP_COOLDOWN_SECONDS - int(now - last_request)
+            if retry_after > 0:
+                active_reset = password_reset_otps.get(flow_id)
+                otp_is_active = bool(
+                    active_reset
+                    and active_reset['email'] == normalized_email
+                    and active_reset['expires_at'] > now
+                    and not active_reset.get('verified')
+                )
+                return jsonify({
+                    "success": False,
+                    "message": "Please wait before requesting another OTP.",
+                    "retry_after": retry_after,
+                    "otp_active": otp_is_active
+                }), 429
+
+        password_reset_otps[flow_id] = {
+            "email": normalized_email,
+            "otp_digest": digest,
+            "expires_at": now + PASSWORD_RESET_OTP_TTL_SECONDS,
+            "attempts": 0,
+            "verified": False,
+        }
+        password_reset_otp_requests[normalized_email] = now
+        session['password_reset_flow_id'] = flow_id
+        session.pop('password_reset_verified_flow_id', None)
+
+    try:
+        send_password_reset_otp(recipient, otp)
+    except SMTPConfigurationError as error:
+        app.logger.error("Password reset email configuration error: %s", error)
+    except (smtplib.SMTPException, OSError, TimeoutError, ValueError):
+        app.logger.exception("Could not send the password reset OTP email.")
+    else:
+        return jsonify({
+            "success": True,
+            "message": "OTP sent to your email",
+            "resend_after": PASSWORD_RESET_OTP_COOLDOWN_SECONDS
+        }), 200
+
+    with password_reset_lock:
+        password_reset_otps.pop(flow_id, None)
+        if password_reset_otp_requests.get(normalized_email) == now:
+            password_reset_otp_requests.pop(normalized_email, None)
+    session.pop('password_reset_flow_id', None)
+    session.pop('password_reset_verified_flow_id', None)
+    return jsonify({
+        "success": False,
+        "message": "Could not send the OTP email. Please try again."
+    }), 503
+
+
+@app.route('/api/password-reset/verify-otp', methods=['POST'])
+def verify_password_reset_otp():
+    payload = request.get_json(silent=True)
+    otp = payload.get('otp', '') if isinstance(payload, dict) else ''
+    if not isinstance(otp, str) or len(otp) != 6 or not otp.isascii() or not otp.isdigit():
+        return jsonify({"success": False, "message": "Enter the 6-digit OTP."}), 400
+
+    flow_id = session.get('password_reset_flow_id')
+    if not isinstance(flow_id, str) or not flow_id:
+        return jsonify({"success": False, "message": "Request a new OTP and try again."}), 400
+
+    with password_reset_lock:
+        reset = password_reset_otps.get(flow_id)
+        if reset is None or reset['expires_at'] <= time.time():
+            password_reset_otps.pop(flow_id, None)
+            return jsonify({
+                "success": False,
+                "message": "OTP is incorrect or expired. Request a new one."
+            }), 400
+        if reset['attempts'] >= PASSWORD_RESET_OTP_MAX_ATTEMPTS:
+            password_reset_otps.pop(flow_id, None)
+            return jsonify({
+                "success": False,
+                "message": "Too many incorrect attempts. Request a new OTP."
+            }), 400
+        if not hmac.compare_digest(
+            reset['otp_digest'], password_reset_otp_digest(flow_id, otp)
+        ):
+            reset['attempts'] += 1
+            return jsonify({
+                "success": False,
+                "message": "OTP is incorrect or expired."
+            }), 400
+        reset['verified'] = True
+        session['password_reset_verified_flow_id'] = flow_id
+
+    return jsonify({"success": True, "message": "OTP verified."}), 200
+
+
+@app.route('/api/password-reset/complete-otp', methods=['POST'])
+def complete_password_reset_otp():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"success": False, "message": "Invalid password reset request."}), 400
+
+    new_password = payload.get('password', '')
+    if not isinstance(new_password, str) or len(new_password) < 8:
+        return jsonify({"success": False, "message": "Your password must be at least 8 characters."}), 400
+
+    flow_id = session.get('password_reset_verified_flow_id')
+    if not isinstance(flow_id, str) or not flow_id:
+        return jsonify({"success": False, "message": "Verify your OTP before resetting your password."}), 400
+
+    with password_reset_lock:
+        reset = password_reset_otps.get(flow_id)
+        if (
+            reset is None
+            or not reset.get('verified')
+            or reset['expires_at'] <= time.time()
+        ):
+            password_reset_otps.pop(flow_id, None)
+            session.pop('password_reset_flow_id', None)
+            session.pop('password_reset_verified_flow_id', None)
+            return jsonify({
+                "success": False,
+                "message": "OTP is incorrect or expired. Request a new one."
+            }), 400
+
+        users = load_users()
+        user_id, user_data = find_user_by_email(users, reset['email'])
+        if user_data is None:
+            password_reset_otps.pop(flow_id, None)
+            return jsonify({"success": False, "message": "This reset request is no longer valid."}), 400
+
+        user_data["password_hash"] = hash_password(new_password)
+        user_data.pop("password", None)
+        users[user_id] = user_data
+        save_users(users)
+        password_reset_otps.pop(flow_id, None)
+        password_reset_otp_requests.pop(reset['email'], None)
+
+    session.pop('password_reset_flow_id', None)
+    session.pop('password_reset_verified_flow_id', None)
+    return jsonify({
+        "success": True,
+        "message": "Password updated successfully"
+    }), 200
 
 
 @app.route('/api/password-reset/request', methods=['POST'])
@@ -436,8 +672,8 @@ def complete_password_reset():
     new_password = payload.get('password', '')
     if not isinstance(token, str) or not token:
         return jsonify({"success": False, "message": "Use the reset link from your email."}), 400
-    if not isinstance(new_password, str) or len(new_password) < 6:
-        return jsonify({"success": False, "message": "Your password must be at least 6 characters."}), 400
+    if not isinstance(new_password, str) or len(new_password) < 8:
+        return jsonify({"success": False, "message": "Your password must be at least 8 characters."}), 400
 
     token_result = get_password_reset_token(token)
     if token_result is None:

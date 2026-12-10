@@ -29,6 +29,11 @@ def _client():
 
 
 def _configure_smtp(monkeypatch):
+    monkeypatch.setattr(
+        backend_app,
+        "BACKEND_ENV_FILE",
+        backend_app.BACKEND_ENV_FILE.with_name("missing-test-smtp.env"),
+    )
     monkeypatch.setenv("SMTP_SERVER", "smtp.gmail.com")
     monkeypatch.setenv("SMTP_PORT", "587")
     monkeypatch.setenv("SMTP_USERNAME", "sender@example.test")
@@ -83,9 +88,11 @@ def test_auth_pages_only_offer_email_password_authentication():
 
     for page in (login, register, recovery_path):
         assert "Continue with Google" not in page
-        assert "Forgot Password" not in page
 
     assert 'id="loginForm"' in login
+    assert 'id="forgotPasswordLink"' in login
+    assert 'Forgot Password?' in login
+    assert 'id="otpBoxes"' in login
     assert 'id="registerForm"' in register
     assert 'id="loginForm"' in recovery_path
 
@@ -550,6 +557,115 @@ def test_email_password_reset_link_is_single_use_and_updates_password(monkeypatc
     ).status_code == 400
 
 
+def test_email_password_reset_otp_verification_and_password_update(monkeypatch):
+    _configure_smtp(monkeypatch)
+    email = "otp-reset@example.test"
+    users = {
+        email: {
+            "username": "otp-reset-user",
+            "email": email,
+            "password_hash": backend_app.hash_password("old-password"),
+        }
+    }
+    delivered = []
+    monkeypatch.setattr(backend_app, "load_users", lambda: users)
+    monkeypatch.setattr(backend_app, "save_users", lambda changed: users.update(changed))
+    monkeypatch.setattr(
+        backend_app, "send_password_reset_otp",
+        lambda recipient, otp: delivered.append((recipient, otp)),
+    )
+    monkeypatch.setattr(backend_app, "password_reset_otps", {})
+    monkeypatch.setattr(backend_app, "password_reset_otp_requests", {})
+
+    client = _client()
+    response = client.post(
+        "/api/password-reset/request-otp", json={"email": "missing@example.test"}
+    )
+    assert response.status_code == 404
+    assert response.json["message"] == "Email not registered"
+
+    response = client.post(
+        "/api/password-reset/request-otp", json={"email": email}
+    )
+    assert response.status_code == 200
+    assert response.json["message"] == "OTP sent to your email"
+    assert email not in response.get_data(as_text=True)
+    assert len(delivered) == 1
+    recipient, otp = delivered[0]
+    assert recipient == email
+    assert len(otp) == 6 and otp.isdigit()
+
+    with client.session_transaction() as browser_session:
+        flow_id = browser_session["password_reset_flow_id"]
+    stored_reset = backend_app.password_reset_otps[flow_id]
+    assert stored_reset["otp_digest"] != otp
+    assert 0 < stored_reset["expires_at"] - backend_app.time.time() <= 600
+
+    wrong_otp = ("1" if otp[0] != "1" else "2") + otp[1:]
+    response = client.post(
+        "/api/password-reset/verify-otp", json={"otp": wrong_otp}
+    )
+    assert response.status_code == 400
+    assert "incorrect" in response.json["message"].lower()
+    response = client.post("/api/password-reset/verify-otp", json={"otp": otp})
+    assert response.status_code == 200
+    reset_page = client.get("/reset-password")
+    assert reset_page.status_code == 200
+    assert 'const resetMode = "otp"' in reset_page.get_data(as_text=True)
+
+    response = client.post(
+        "/api/password-reset/complete-otp", json={"password": "short"}
+    )
+    assert response.status_code == 400
+    response = client.post(
+        "/api/password-reset/complete-otp", json={"password": "new-password"}
+    )
+    assert response.status_code == 200
+    assert response.json["message"] == "Password updated successfully"
+    assert backend_app.verify_password(users[email], "new-password") == (True, False)
+    assert flow_id not in backend_app.password_reset_otps
+
+
+def test_password_reset_otp_resend_cooldown_and_expiry(monkeypatch):
+    _configure_smtp(monkeypatch)
+    email = "otp-expiry@example.test"
+    sent = []
+    monkeypatch.setattr(backend_app, "load_users", lambda: {email: {"email": email}})
+    monkeypatch.setattr(
+        backend_app, "send_password_reset_otp",
+        lambda recipient, otp: sent.append((recipient, otp)),
+    )
+    monkeypatch.setattr(backend_app, "password_reset_otps", {})
+    monkeypatch.setattr(backend_app, "password_reset_otp_requests", {})
+
+    client = _client()
+    assert client.post(
+        "/api/password-reset/request-otp", json={"email": email}
+    ).status_code == 200
+    response = client.post(
+        "/api/password-reset/request-otp", json={"email": email}
+    )
+    assert response.status_code == 429
+    assert 0 < response.json["retry_after"] <= 30
+    assert response.json["otp_active"] is True
+
+    with client.session_transaction() as browser_session:
+        flow_id = browser_session["password_reset_flow_id"]
+    backend_app.password_reset_otps[flow_id]["expires_at"] = 0
+    response = client.post(
+        "/api/password-reset/verify-otp", json={"otp": sent[0][1]}
+    )
+    assert response.status_code == 400
+    assert "expired" in response.json["message"].lower()
+
+    backend_app.password_reset_otp_requests[email] -= 31
+    response = client.post(
+        "/api/password-reset/request-otp", json={"email": email}
+    )
+    assert response.status_code == 200
+    assert len(sent) == 2
+
+
 def test_password_reset_token_expires_and_resend_is_throttled(monkeypatch):
     _configure_smtp(monkeypatch)
     _run_background_threads_synchronously(monkeypatch)
@@ -606,8 +722,34 @@ def test_password_reset_email_configuration_failure_is_reported(monkeypatch):
     assert email not in backend_app.password_reset_tokens
 
 
+def test_smtp_settings_prefer_backend_env_file_over_process_environment(
+    tmp_path, monkeypatch
+):
+    smtp_env_file = tmp_path / ".env"
+    smtp_env_file.write_text(
+        "SMTP_SERVER=smtp.gmail.com\n"
+        "SMTP_PORT=587\n"
+        "SMTP_USERNAME=ewasteclassification023@gmail.com\n"
+        "SMTP_PASSWORD=file-app-password\n"
+        "SMTP_FROM=ewasteclassification023@gmail.com\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(backend_app, "BACKEND_ENV_FILE", smtp_env_file)
+    monkeypatch.setenv("SMTP_USERNAME", "old-sender@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "old-app-password")
+    monkeypatch.setenv("SMTP_FROM", "old-sender@example.test")
+
+    assert backend_app.get_smtp_settings() == (
+        "smtp.gmail.com",
+        587,
+        "ewasteclassification023@gmail.com",
+        "file-app-password",
+        "ewasteclassification023@gmail.com",
+    )
+
+
 def test_password_reset_email_uses_configured_starttls_smtp(monkeypatch):
-    sent = {}
+    sent = {"messages": []}
 
     class FakeSMTP:
         def __init__(self, server, port, timeout):
@@ -629,8 +771,13 @@ def test_password_reset_email_uses_configured_starttls_smtp(monkeypatch):
             sent["credentials"] = (username, password)
 
         def send_message(self, message):
-            sent["message"] = message
+            sent["messages"].append(message)
 
+    monkeypatch.setattr(
+        backend_app,
+        "BACKEND_ENV_FILE",
+        backend_app.BACKEND_ENV_FILE.with_name("missing-test-smtp.env"),
+    )
     monkeypatch.setenv("SMTP_SERVER", "smtp.gmail.com")
     monkeypatch.setenv("SMTP_PORT", "587")
     monkeypatch.setenv("SMTP_USERNAME", "sender@example.test")
@@ -642,12 +789,18 @@ def test_password_reset_email_uses_configured_starttls_smtp(monkeypatch):
         "recipient@example.test",
         "http://localhost:5000/reset-password?token=test-token",
     )
+    backend_app.send_password_reset_otp("recipient@example.test", "123456")
 
     assert sent["connection"] == ("smtp.gmail.com", 587, 15)
     assert sent["starttls"] is True
     assert sent["credentials"] == ("sender@example.test", "test-app-password")
-    assert sent["message"]["To"] == "recipient@example.test"
-    assert "test-token" in sent["message"].get_body(preferencelist=("plain",)).get_content()
+    link_message, otp_message = sent["messages"]
+    assert link_message["To"] == "recipient@example.test"
+    assert link_message["From"] == "sender@example.test"
+    assert "test-token" in link_message.get_body(preferencelist=("plain",)).get_content()
+    assert otp_message["To"] == "recipient@example.test"
+    assert otp_message["From"] == "sender@example.test"
+    assert "123456" in otp_message.get_body(preferencelist=("plain",)).get_content()
 
 
 def test_password_reset_request_returns_before_email_finishes(monkeypatch):
