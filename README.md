@@ -26,7 +26,7 @@ also included.
 Clone the repository and start the application from its root directory:
 
 ```powershell
-git clone https://github.com/Amrutha-1712/E-waste-classification-and-recycling-recommendations.git
+git clone https://github.com/Ewaste-Classification/E-waste-classification-and-recycling-recommendations.git
 Set-Location E-waste-classification-and-recycling-recommendations
 .\run-project.bat
 ```
