@@ -197,10 +197,10 @@
         .preview-image { max-height: 420px; }
         .preview-name { margin: 11px 0 0; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
         .classify-row { margin-top: 18px; text-align: center; }
-        .location-picker { margin-top: 18px; text-align: left; }
+        .location-picker { text-align: left; }
         .location-picker label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
         .location-picker select {
-            width: min(100%, 360px);
+            width: min(100%, 420px);
             min-height: 44px;
             padding: 10px 12px;
             color: var(--white);
@@ -226,10 +226,13 @@
         }
         .result.error { border-color: rgba(255,160,120,.4); }
         .result.error strong { color: #ffb28f; }
-        .result-details { margin-top: 12px; }
+        .result-details { margin-top: 16px; }
         .result-details p + p { margin-top: 5px; }
         .result-details h3 { margin: 15px 0 5px; color: var(--green); font-size: 15px; }
         .result-details .button { max-width: 100%; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+        .result-details > .button, .recycling-advisory .button { margin-top: 12px; }
+        #resultText[hidden], .result-details[hidden], .recycling-advisory[hidden], .location-error[hidden] { display: none; }
+        .location-error { margin-top: 8px !important; color: #ffb28f; font-size: 13px; }
         .recycling-advisory { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
         .recycling-advisory h3 { margin: 0 0 5px; color: var(--green); font-size: 15px; }
         .recycling-advisory p { margin: 0; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
@@ -315,48 +318,6 @@
             <h2 class="preview-heading">Image ready</h2>
             <img class="preview-image" id="imagePreview" alt="Selected laptop component preview">
             <p class="preview-name" id="imageName"></p>
-            <div class="location-picker">
-                <label for="state">Select your state / union territory</label>
-                <select id="state" name="state">
-                    <option value="">Choose a state</option>
-                    <option>Andhra Pradesh</option>
-                    <option>Arunachal Pradesh</option>
-                    <option>Assam</option>
-                    <option>Bihar</option>
-                    <option>Chhattisgarh</option>
-                    <option>Goa</option>
-                    <option>Gujarat</option>
-                    <option>Haryana</option>
-                    <option>Himachal Pradesh</option>
-                    <option>Jharkhand</option>
-                    <option>Karnataka</option>
-                    <option>Kerala</option>
-                    <option>Madhya Pradesh</option>
-                    <option>Maharashtra</option>
-                    <option>Manipur</option>
-                    <option>Meghalaya</option>
-                    <option>Mizoram</option>
-                    <option>Nagaland</option>
-                    <option>Odisha</option>
-                    <option>Punjab</option>
-                    <option>Rajasthan</option>
-                    <option>Sikkim</option>
-                    <option>Tamil Nadu</option>
-                    <option>Telangana</option>
-                    <option>Tripura</option>
-                    <option>Uttar Pradesh</option>
-                    <option>Uttarakhand</option>
-                    <option>West Bengal</option>
-                    <option>Andaman and Nicobar Islands</option>
-                    <option>Chandigarh</option>
-                    <option>Dadra and Nagar Haveli and Daman and Diu</option>
-                    <option>Delhi</option>
-                    <option>Jammu and Kashmir</option>
-                    <option>Ladakh</option>
-                    <option>Lakshadweep</option>
-                    <option>Puducherry</option>
-                </select>
-            </div>
             <div class="classify-row">
                 <button class="button button-primary" id="classifyImage" type="button">Classify image →</button>
             </div>
@@ -366,10 +327,56 @@
             <strong id="resultTitle"></strong>
             <p id="resultText"></p>
             <p class="component-info" id="componentInfo" hidden></p>
-            <div class="result-details" id="resultDetails" hidden></div>
+            <div class="result-details" id="resultDetails" hidden>
+                <div class="location-picker">
+                    <label for="state">Select your state / union territory</label>
+                    <select id="state" name="state">
+                        <option value="">Choose a state</option>
+                        <option>Andhra Pradesh</option>
+                        <option>Arunachal Pradesh</option>
+                        <option>Assam</option>
+                        <option>Bihar</option>
+                        <option>Chhattisgarh</option>
+                        <option>Goa</option>
+                        <option>Gujarat</option>
+                        <option>Haryana</option>
+                        <option>Himachal Pradesh</option>
+                        <option>Jharkhand</option>
+                        <option>Karnataka</option>
+                        <option>Kerala</option>
+                        <option>Madhya Pradesh</option>
+                        <option>Maharashtra</option>
+                        <option>Manipur</option>
+                        <option>Meghalaya</option>
+                        <option>Mizoram</option>
+                        <option>Nagaland</option>
+                        <option>Odisha</option>
+                        <option>Punjab</option>
+                        <option>Rajasthan</option>
+                        <option>Sikkim</option>
+                        <option>Tamil Nadu</option>
+                        <option>Telangana</option>
+                        <option>Tripura</option>
+                        <option>Uttar Pradesh</option>
+                        <option>Uttarakhand</option>
+                        <option>West Bengal</option>
+                        <option>Andaman and Nicobar Islands</option>
+                        <option>Chandigarh</option>
+                        <option>Dadra and Nagar Haveli and Daman and Diu</option>
+                        <option>Delhi</option>
+                        <option>Jammu and Kashmir</option>
+                        <option>Ladakh</option>
+                        <option>Lakshadweep</option>
+                        <option>Puducherry</option>
+                    </select>
+                </div>
+                <p class="location-error" id="locationError" role="alert" hidden>Please choose a state or union territory first.</p>
+                <button class="button button-primary" id="findRecyclingCentres" type="button">Find Recycling Centres</button>
+            </div>
             <section class="recycling-advisory" id="recyclingAdvisory" aria-labelledby="recyclingAdvisoryTitle" hidden>
-                <h3 id="recyclingAdvisoryTitle">♻️ Recycling Advisory</h3>
-                <p>Please contact an authorized e-waste recycling centre to confirm whether they accept this component before sending it for recycling.</p>
+                <h3 id="recyclingAdvisoryTitle">♻️ Recycling Recommendation</h3>
+                <p>Please contact the recommended centre shown below on the map to confirm whether they accept this component before sending it for recycling.</p>
+                <a class="button button-primary" id="mapsLink" target="_blank" rel="noopener">Open Google Maps for e-waste recycling centres ↗</a>
             </section>
         </div>
 
@@ -388,6 +395,8 @@
             const componentInfo = document.getElementById("componentInfo");
             const resultDetails = document.getElementById("resultDetails");
             const recyclingAdvisory = document.getElementById("recyclingAdvisory");
+            const locationError = document.getElementById("locationError");
+            const mapsLink = document.getElementById("mapsLink");
             const cameraStatus = document.getElementById("cameraStatus");
             const openCameraButton = document.getElementById("openCamera");
             let activeStream = null;
@@ -418,12 +427,14 @@
 
             function showResult(title, message, isError) {
                 document.getElementById("resultTitle").textContent = title;
-                document.getElementById("resultText").textContent = message;
+                const resultText = document.getElementById("resultText");
+                resultText.textContent = message;
+                resultText.hidden = !message;
                 componentInfo.textContent = "";
                 componentInfo.hidden = true;
-                resultDetails.replaceChildren();
                 resultDetails.hidden = true;
                 recyclingAdvisory.hidden = true;
+                locationError.hidden = true;
                 result.classList.toggle("error", Boolean(isError));
                 result.hidden = false;
             }
@@ -553,7 +564,6 @@
                 try {
                     const formData = new FormData();
                     formData.append("image", currentImageFile, currentImageFile.name || "camera-capture.jpg");
-                    formData.append("state", stateSelect.value);
                     const response = await fetch("/api/classify", {
                         method: "POST",
                         body: formData,
@@ -563,31 +573,14 @@
                     if (!response.ok) throw new Error(data.message || "Classification failed.");
 
                     showResult(
-                        data.component,
-                        `Prediction Confidence: ${Number(data.confidence).toFixed(1)}% · ${data.status_message}`,
+                        `Predicted Confidence: ${Number(data.confidence).toFixed(1)}% - ${data.status_message}`,
+                        "",
                         data.classification_status !== "classified"
                     );
                     componentInfo.textContent = data.component_info;
                     componentInfo.hidden = false;
                     if (data.classification_status === "classified") {
-                        if (data.maps_url) {
-                            const mapsLink = document.createElement("a");
-                            mapsLink.className = "button button-primary";
-                            mapsLink.href = data.maps_url;
-                            mapsLink.target = "_blank";
-                            mapsLink.rel = "noopener";
-                            mapsLink.textContent =
-                                `Find e-waste recycling places in ${stateSelect.value} on Google Maps ↗`;
-                            resultDetails.append(mapsLink);
-                        } else {
-                            const locationMessage = document.createElement("p");
-                            locationMessage.className = "small muted";
-                            locationMessage.textContent =
-                                "Select a state and classify again to create a Google Maps search link.";
-                            resultDetails.append(locationMessage);
-                        }
                         resultDetails.hidden = false;
-                        recyclingAdvisory.hidden = false;
                     }
                 } catch (error) {
                     console.error("Classification request failed:", error);
@@ -600,6 +593,25 @@
                     button.disabled = false;
                     button.textContent = "Classify image →";
                 }
+            });
+
+            document.getElementById("findRecyclingCentres").addEventListener("click", function () {
+                if (!stateSelect.value) {
+                    locationError.hidden = false;
+                    stateSelect.focus();
+                    return;
+                }
+
+                locationError.hidden = true;
+                mapsLink.href = "https://www.google.com/maps/search/?api=1&query="
+                    + encodeURIComponent("e-waste recycling centre near " + stateSelect.value + ", India");
+                mapsLink.textContent =
+                    `Open Google Maps for e-waste recycling centres near ${stateSelect.value} ↗`;
+                recyclingAdvisory.hidden = false;
+            });
+            stateSelect.addEventListener("change", function () {
+                locationError.hidden = true;
+                recyclingAdvisory.hidden = true;
             });
 
             window.addEventListener("pagehide", stopCamera);
